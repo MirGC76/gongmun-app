@@ -17,6 +17,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#eef4f8,#0b1726);--card:light-dark(#fff,#13233a);--ink:light-dark(#10223a,#e6eef7);--mut:light-dark(#5b6b7e,#9fb0c4);--line:light-dark(#d5e0ea,#26405f);--sky:#4fb3e8;--sky2:light-dark(#dff1fb,#173651);--acc:#ff7a1a;--paper:#fff;--pink:#10223a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -198,7 +199,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
       <h3>문서 내용 <span class="hint">위 입력으로 만든 항목 뒤에 이어 붙음</span></h3>
       <label class="f"><span>도입 문장 <small>비워 두면 자동 생성</small></span><textarea rows="2" data-k="pum.intro" id="pumIntro"></textarea></label>
       <label class="f"><span>추가 내용 <small>한 줄 = 한 항목 · Tab 키 = 공백 2칸</small></span><textarea rows="6" class="mono" data-k="pum.body" placeholder="  협조사항: 납품 시 담당자 입회&#10;구입 물품은 정보부에서 관리하고자 합니다."></textarea></label>
-      <p class="note">줄 맨 앞에 그대로 쓰면 <b>1. 2. 3.</b> · 공백 2칸이면 <b>가. 나. 다.</b> · 4칸이면 <b>1) 2)</b> · 6칸이면 <b>가) 나)</b> · 8칸이면 <b>(1)</b>. 공백 2칸 줄은 자동으로 만든 항목(가. 나. …) 다음 기호로 이어지고, 맨 앞 줄은 도입 문장 다음 번호로 새 문단이 됩니다.</p>
+      <p class="note">줄 맨 앞에 그대로 쓰면 <b>1. 2. 3.</b> · 공백 2칸이면 <b>가. 나. 다.</b> · 4칸이면 <b>1) 2)</b> · 6칸이면 <b>가) 나)</b> · 8칸이면 <b>(1)</b>. 추가 내용에 줄 맨 앞 문단이 없으면 도입 문장은 번호 없이, 자동 항목은 1. 2. 3.으로 시작합니다. 줄 맨 앞 문단이 있으면 도입 문장이 1., 자동 항목이 가. 나. …가 되고 그 문단은 다음 번호로 이어집니다.</p>
     </div>
 
     <div class="tot"><small>소요예산 합계</small><b id="pumTotal">0원</b><small id="pumHan"></small></div>
@@ -215,6 +216,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
       <label class="chk"><input type="checkbox" data-k="pum.weekday"> 날짜에 요일 붙이기</label>
       <label class="chk"><input type="checkbox" data-k="pum.polish"> 공문서 바른 표현으로 고치기</label>
       <label class="chk" id="inP"><input type="checkbox" data-k="pum.introNum"> 도입 문장에 문단 번호 붙이기 <small class="why"></small></label>
+      <label class="chk"><input type="checkbox" data-k="pum.showCalc"> 산출내역 표시</label>
     </div>
   </section>
 
@@ -260,7 +262,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
 
 <style>
 .page{padding:18px max(3vw,14px) 40px;max-width:1100px;margin:0 auto}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:12px}
+.boxg{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.boxg h3{margin:0 0 6px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+@media(max-width:800px){.boxg{grid-template-columns:minmax(0,1fr)}}
 .cardi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:6px}
 .cardi .k{font-size:12px;font-weight:700;color:var(--acc)}
 .cardi h4{margin:0;font-size:16px;line-height:1.3}
@@ -274,9 +279,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 18px;border-radius:999px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 .toast.on{opacity:1}
 </style>
-<section class="page" id="boxPage" hidden>
+<section class="page boxg" id="boxPage" hidden>
+  <div><h3>보관함 <span class="hint" id="boxCount" style="font-weight:400;font-size:13px;color:var(--mut)"></span></h3><div class="cards" id="cards"></div></div>
   <div class="panel">
-    <h3 style="margin:0 0 6px">보관함</h3>
+    <h3 style="margin:0 0 6px">백업</h3>
     <p class="note" style="margin:0">이 기기 브라우저에만 저장됩니다. 다른 기기로 옮기려면 백업을 복사해 붙여넣으세요.</p>
     <div class="bar" style="margin-top:10px">
       <button class="btn sm" id="bkCopy">백업 복사</button>
@@ -287,7 +293,6 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
     <textarea id="bkArea" rows="4" hidden placeholder="백업 내용을 붙여넣고 ‘불러오기’를 누르세요" style="margin-top:8px"></textarea>
     <button class="btn sm" id="bkApply" hidden style="margin-top:6px">불러오기</button>
   </div>
-  <div class="cards" id="cards"></div>
 </section>
 
 <section class="page help" id="helpPage" hidden>
@@ -337,7 +342,7 @@ const blank=()=>({
   pum:{kind:'goods',title:'',purpose:'',budget:'',rels:[],items:[{name:'',spec:'',qty:1,unit:'개',price:0}],use:'',vendor:'',
     target:'',when:'',allow:[{label:'강사수당',price:0,hours:1,people:1}],allowNote:true,
     meetName:'',place:'',agenda:'',people:'',count:0,unit:0,intro:'',body:'',total:0,
-    atts:[{name:'지출(지급)품의서',qty:'1부'}],introNum:true,hangul:true,fixDate:true,weekday:true,polish:true}
+    atts:[{name:'지출(지급)품의서',qty:'1부'}],introNum:true,showCalc:true,hangul:true,fixDate:true,weekday:true,polish:true}
 });
 const sample=()=>{const s=blank();
   s.gian.title='2027학년도 1학기 학생 정보보호 교육 실시';s.gian.recv='내부결재';s.gian.keyword='';s.gian.kind='E';
@@ -443,7 +448,7 @@ function build(){
   const isG=S.tab!=='pum', D=isG?S.gian:S.pum, log=new Map();
   const clean=(t,wd=D.weekday)=>{t=String(t||'');if(D.fixDate)t=fixDates(t,wd);if(D.polish)t=polish(t,log);return t};
   const rels=relNodes(D.rels);const hasRel=rels.length>0;
-  let title='',recv='',via='',intro='',kids=[],extraTop=[],tail=[],spec=null,total=null;
+  let pumPlain=false,title='',recv='',via='',intro='',kids=[],extraTop=[],tail=[],spec=null,total=null;
   if(isG){
     title=[D.keyword,D.title.trim()].filter(Boolean).join(' ');recv=D.recv||'내부결재';via=D.via;
     const n=(D.name||D.title||'').trim()||'○○○';
@@ -466,7 +471,7 @@ function build(){
       total=it.reduce((a,x)=>a+x.amt,0);
       intro=`${p?p+' 관련 ':''}물품을 아래와 같이 구입하고자 합니다.`;
       const sum=it.length?(it.length===1?`${it[0].name.trim()} ${it[0].qty}${it[0].unit||''}`:`${it[0].name.trim()} 외 ${it.length-1}건`):'';
-      kids=[{lv:2,text:'구입 내역: '+sum},{lv:2,text:'용도: '+(D.use||'')},{lv:2,text:'구입처: '+(D.vendor||'')},
+      kids=[{lv:2,text:'구입처: '+(D.vendor||'')},{lv:2,text:'구입 내역: '+sum},{lv:2,text:'용도: '+(D.use||'')},
         {lv:2,text:'소요예산: '+money(total,H)},{lv:2,text:'예산과목: '+(D.budget||'')}];
       if(it.length&&it.length<=5){kids.push({lv:2,text:'산출내역'});it.forEach(x=>kids.push({lv:3,text:`${x.name.trim()}${x.spec?'('+x.spec.trim()+')':''}: ${won(x.price)}원 × ${x.qty}${x.unit||''} = ${won(x.amt)}원`}))}
       else if(it.length)kids.push({lv:2,text:`산출내역: ${it[0].name.trim()} 외 ${it.length-1}건(품의 명세서 참조)`});
@@ -498,11 +503,18 @@ function build(){
     // 모든 품의 유형: 도입 문장 직접 입력 + 추가 내용(문단 번호 규칙)
     $('#pumIntro').placeholder=intro;
     if(D.intro&&D.intro.trim())intro=D.intro.trim();
-    {const nodes=parseBody(D.body);let i=nodes.findIndex(x=>x.lv===1);if(i<0)i=nodes.length;
-      kids.push(...nodes.slice(0,i));extraTop=nodes.slice(i);}
     kids=kids.filter(k=>!/^[^:]{1,20}:\s*$/.test(k.text));
+    if(D.showCalc===false){const out=[];let skip=false;
+      for(const k of kids){if(k.lv===2&&/^산출내역/.test(k.text)){skip=true;continue}if(skip&&k.lv>2)continue;skip=false;out.push(k)}kids=out}
+    {const nodes=parseBody(D.body);
+      // 도입 문장에 번호를 붙이지 않거나, 추가 내용에 새 문단(줄 맨 앞)이 없어 도입 문장만 남으면 → 자동 항목을 1. 2. 3.으로
+      pumPlain=!hasRel&&(D.introNum===false||!nodes.some(x=>x.lv===1));
+      if(pumPlain){
+        // 도입 문장에 번호가 없으면 자동 항목을 한 단계 올려 1. 2. 3.으로 시작
+        const up=k=>k.note?k:{...k,lv:Math.max(1,k.lv-1)};kids=kids.map(up);kids.push(...nodes.map(up));
+      }else{let i=nodes.findIndex(x=>x.lv===1);if(i<0)i=nodes.length;kids.push(...nodes.slice(0,i));extraTop=nodes.slice(i)}}
   }
-  const plainIntro=!hasRel&&D.introNum===false;
+  const plainIntro=isG?(!hasRel&&D.introNum===false):pumPlain;
   const nodes=[...rels,{lv:1,text:clean(intro),plain:plainIntro},...kids.map(k=>({...k,text:k.note?k.text:clean(k.text)})),...extraTop.map(k=>({...k,text:clean(k.text)}))];
   let lines=layout(nodes);
   lines.push(...tail);
@@ -650,7 +662,7 @@ $('#saveBtn').onclick=()=>{
 };
 const KN={gian:{A:'안내·협조',B:'계획·보고',C:'제출 요청',D:'연수·출장',E:'내부결재·자유'},pum:{goods:'물품 구입',allow:'수당 지급',meet:'협의회',etc:'기타 지출'}};
 function drawBox(){
-  const box=loadBox();
+  const box=loadBox();$('#boxCount').textContent=box.length?`${box.length}건`:'';
   $('#cards').innerHTML=box.length?box.map(x=>{const d=new Date(x.at);
     return `<div class="cardi"><span class="k">${x.mode==='gian'?'기안문':'지출품의'} · ${esc(KN[x.mode][x.data.kind]||'')}</span><h4>${esc(x.title)}</h4><span class="d">${d.getFullYear()}. ${d.getMonth()+1}. ${d.getDate()}. ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} 저장</span>
     <div class="acts"><button class="btn sm pri" data-open="${esc(x.id)}">불러오기</button><button class="btn sm" data-dup="${esc(x.id)}">복제해서 새로 쓰기</button><button class="btn sm" data-rm="${esc(x.id)}">삭제</button></div></div>`}).join('')
