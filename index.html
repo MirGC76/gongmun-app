@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공문서 작성 도우미</title>
+<meta name="claude:search" content="학교 교사가 에듀파인 기안문과 지출품의 본문을 공문서 작성법에 맞게 작성하는 오프라인 도우미 앱입니다. 관련 문서 번호와 내용을 입력하면 항목 기호, 날짜·금액 표기, 붙임과 끝 표시를 자동으로 맞춘 초안을 굴림체 12포인트 미리보기로 보여 주고 복사할 수 있습니다. 왼쪽 입력, 오른쪽 문서 미리보기 형태의 공문 작성기입니다.">
+<meta name="theme-color" content="#4fb3e8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+/* VOICE: 차분한 업무 도구, 군더더기 없는 행정 문서 감각
+   IDEA: 결재판 — 왼쪽 메모지에 적으면 오른쪽 공문 용지에 정서된다
+   PICTURE: 굴림체로 조판된 A4 기안문 용지 자체
+   COLOUR and TYPE: 하늘색 띠 #4fb3e8, 잉크 #10223a, 주황 #ff7a1a 강조 / 시스템 한글 고딕, 문서는 굴림체
+   LAYOUT: 상단 띠 + 탭, 입력 열 | 용지 열(스크롤 고정), 600px 이하 세로 쌓기 */
+:root{color-scheme:light dark;--bg:light-dark(#eef4f8,#0b1726);--card:light-dark(#fff,#13233a);--ink:light-dark(#10223a,#e6eef7);--mut:light-dark(#5b6b7e,#9fb0c4);--line:light-dark(#d5e0ea,#26405f);--sky:#4fb3e8;--sky2:light-dark(#dff1fb,#173651);--acc:#ff7a1a;--paper:#fff;--pink:#10223a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--sky);color:#0b1f33;padding:14px max(3vw,14px) 0}
+.top-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;justify-content:space-between}
+.top h1{margin:0;font-size:22px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
+.top h1 small{display:block;font-size:13px;font-weight:500;opacity:.8;margin-top:3px}
+.org{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.org input{width:150px;padding:7px 9px;border:1px solid #2b8cc0;border-radius:6px;background:#ffffffd9;color:#10223a;font-size:15px}
+.tabs{display:flex;gap:4px;margin-top:12px;overflow-x:auto}
+.tab{flex:none;border:0;background:transparent;padding:10px 16px;border-radius:8px 8px 0 0;font-weight:700;color:#0b1f33;cursor:pointer;min-height:44px}
+.tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
+.tab:focus-visible,.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+<header class="top">
+  <div class="top-row">
+    <h1>공문서 작성 도우미<small>에듀파인 기안문 · 지출품의 본문 초안 (굴림체 12pt · 줄간격 123%)</small></h1>
+    <label class="org">기관명 <input id="orgName" data-k="settings.org" placeholder="○○중학교"></label>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="gian" aria-selected="true">기안문</button>
+    <button class="tab" role="tab" data-tab="pum" aria-selected="false">지출품의</button>
+    <button class="tab" role="tab" data-tab="box" aria-selected="false">보관함</button>
+    <button class="tab" role="tab" data-tab="help" aria-selected="false">작성법</button>
+  </nav>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:20px;padding:18px max(3vw,14px) 40px;max-width:1500px;margin:0 auto}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.sec{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.sec:first-child{border:0;padding:0;margin:0}
+.sec h3{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;justify-content:space-between}
+.sec h3 span.hint{font-weight:400;color:var(--mut);font-size:13px}
+.f{display:grid;gap:4px;margin-bottom:10px}
+.f>span{font-size:13px;color:var(--mut);font-weight:600}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+input[type=text],input[type=number],input[type=date],input:not([type]),select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:light-dark(#fbfdff,#0f1d31);font-size:16px;min-height:42px}
+textarea{resize:vertical;line-height:1.5}
+textarea.mono{font-family:"굴림체",GulimChe,"D2Coding",ui-monospace,monospace;font-size:15px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-offset:0;border-color:var(--sky)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:7px 13px;cursor:pointer;min-height:38px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 13px;cursor:pointer;min-height:40px;font-weight:600;font-size:14px}
+.btn.pri{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.btn.acc{background:var(--acc);color:#fff;border-color:var(--acc)}
+.btn.sm{min-height:34px;padding:5px 10px;font-size:13px}
+.btn.x{border:0;background:transparent;color:var(--mut);font-size:18px;min-height:36px;padding:0 8px}
+.chk{display:flex;align-items:center;gap:7px;font-size:14px;margin:4px 0;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.list{display:grid;gap:8px}
+.li{display:grid;gap:6px;grid-template-columns:minmax(0,1fr) auto;align-items:start;background:var(--sky2);border-radius:8px;padding:8px}
+.li .g{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+.li input{min-height:38px;font-size:15px;padding:6px 8px}
+.quick{display:flex;gap:6px;margin-top:8px}
+.quick input{flex:1}
+.note{font-size:13px;color:var(--mut);margin:6px 0 0}
+.empty{font-size:13px;color:var(--mut);padding:6px 2px}
+.tot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;background:var(--ink);color:var(--card);border-radius:8px;padding:10px 14px;margin-top:8px}
+.tot b{font-size:20px;white-space:nowrap}
+.tot small{opacity:.8}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+
+<main class="wrap" id="editor">
+  <!-- 입력 열 -->
+  <section class="panel" id="formGian">
+    <div class="sec">
+      <h3>문서 유형</h3>
+      <div class="seg" data-seg="gian.kind">
+        <button data-v="A">안내·협조</button><button data-v="B">계획·보고</button><button data-v="C">제출 요청</button><button data-v="D">연수·출장</button><button data-v="E">내부결재·자유</button>
+      </div>
+    </div>
+    <div class="sec">
+      <h3>제목·수신</h3>
+      <div class="row">
+        <label class="f"><span>핵심용어</span><select data-k="gian.keyword"><option value="">없음</option><option>[제출]</option><option>[협조]</option><option>[설문]</option><option>[출장]</option><option>[연수]</option><option>[공모]</option></select></label>
+        <label class="f"><span>수신</span><input data-k="gian.recv" placeholder="내부결재"></label>
+      </div>
+      <label class="f"><span>제목</span><input data-k="gian.title" placeholder="2027학년도 학생 정보보호 교육 계획"></label>
+      <label class="f"><span>(경유) <small>없으면 비워 두기</small></span><input data-k="gian.via"></label>
+    </div>
+    <div class="sec">
+      <h3>관련 문서 <span class="hint">없으면 '1. 관련' 생략</span></h3>
+      <div class="list" data-list="gian.rels"></div>
+      <div class="quick"><input id="qGian" placeholder="붙여넣기: 교육지원과-12345(2026. 12. 1.) 「○○ 안내」"><button class="btn sm" data-quick="gian">인식</button><button class="btn sm" data-add="gian.rels">+ 직접</button></div>
+    </div>
+    <div class="sec">
+      <h3>문서 내용</h3>
+      <label class="f"><span>사업(행사)명 — 도입 문장 자동 생성에 사용</span><input data-k="gian.name" placeholder="2027학년도 학생 정보보호 교육"></label>
+      <label class="f"><span>도입 문장 <small>비워 두면 자동 생성</small></span><textarea rows="2" data-k="gian.intro" id="gianIntro"></textarea></label>
+      <label class="chk"><input type="checkbox" data-k="gian.wiho"> 관련 문서가 있으면 ‘위 호와 관련하여’로 시작</label>
+      <label class="chk" id="inG"><input type="checkbox" data-k="gian.introNum"> 도입 문장에 문단 번호 붙이기 <small class="why"></small></label>
+      <label class="f"><span>세부 내용 <small>한 줄 = 한 항목 · Tab 키 = 공백 2칸</small></span><textarea rows="9" class="mono" data-k="gian.body"></textarea></label>
+      <p class="note">줄 맨 앞에 그대로 쓰면 <b>1. 2. 3.</b> · 공백 2칸이면 <b>가. 나. 다.</b> · 4칸이면 <b>1) 2)</b> · 6칸이면 <b>가) 나)</b> · 8칸이면 <b>(1)</b>. 번호는 관련·도입 문장 다음부터 이어 붙고, 큰 항목이 하나뿐이면 ‘1.’은 생략합니다. 이미 기호가 붙은 공문을 붙여넣어도 다시 번호를 맞춥니다. ‘장소:’처럼 값이 빈 줄은 빠집니다.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn sm" data-tpl="gian">유형별 틀 다시 넣기</button></div>
+    </div>
+    <div class="sec">
+      <h3>붙임</h3>
+      <div class="list" data-list="gian.atts"></div>
+      <div class="quick"><button class="btn sm" data-add="gian.atts">+ 붙임 추가</button></div>
+    </div>
+    <div class="sec">
+      <h3>자동 다듬기</h3>
+      <label class="chk"><input type="checkbox" data-k="gian.fixDate"> 날짜를 ‘2026. 12. 9.’ 형식으로 바꾸기</label>
+      <label class="chk"><input type="checkbox" data-k="gian.weekday"> 날짜에 요일 붙이기 ‘(수)’</label>
+      <label class="chk"><input type="checkbox" data-k="gian.polish"> 공문서 바른 표현으로 고치기 (금일→오늘, 방과후→방과 후 …)</label>
+    </div>
+  </section>
+
+  <section class="panel" id="formPum" hidden>
+    <div class="sec">
+      <h3>품의 유형</h3>
+      <div class="seg" data-seg="pum.kind">
+        <button data-v="goods">물품 구입</button><button data-v="allow">수당 지급</button><button data-v="meet">업무추진비(협의회)</button><button data-v="etc">기타 지출</button>
+      </div>
+    </div>
+    <div class="sec">
+      <h3>제목</h3>
+      <label class="f"><span>제목</span><input data-k="pum.title" placeholder="정보부 업무용 소모품 구입"></label>
+      <div class="row">
+        <label class="f"><span>사업명·목적</span><input data-k="pum.purpose" placeholder="정보부 업무 운영"></label>
+        <label class="f"><span>예산과목 <small>선택</small></span><input data-k="pum.budget" placeholder="정보화 운영 / 일반수용비"></label>
+      </div>
+    </div>
+    <div class="sec">
+      <h3>관련 문서 <span class="hint">없으면 생략</span></h3>
+      <div class="list" data-list="pum.rels"></div>
+      <div class="quick"><input id="qPum" placeholder="붙여넣기: 대신중학교-1234(2026. 3. 2.) 「2026학년도 정보부 운영 계획」"><button class="btn sm" data-quick="pum">인식</button><button class="btn sm" data-add="pum.rels">+ 직접</button></div>
+    </div>
+
+    <div class="sec" data-show="goods">
+      <h3>구입 내역 <span class="hint">금액 자동 계산</span></h3>
+      <div class="list" data-list="pum.items"></div>
+      <div class="quick"><button class="btn sm" data-add="pum.items">+ 품목 추가</button></div>
+      <div class="row" style="margin-top:10px">
+        <label class="f"><span>용도</span><input data-k="pum.use" placeholder="정보부 공문 출력 및 기기 관리"></label>
+        <label class="f"><span>구입처 <small>선택</small></span><input data-k="pum.vendor" placeholder="학교장터(S2B)"></label>
+      </div>
+    </div>
+
+    <div class="sec" data-show="allow">
+      <h3>수당 산출</h3>
+      <div class="row">
+        <label class="f"><span>지급 대상</span><input data-k="pum.target" placeholder="외부 강사 2명"></label>
+        <label class="f"><span>사업 일시</span><input data-k="pum.when" placeholder="2026-12-15 14:00~16:00"></label>
+      </div>
+      <div class="list" data-list="pum.allow"></div>
+      <div class="quick"><button class="btn sm" data-add="pum.allow">+ 산출 항목</button></div>
+      <label class="chk"><input type="checkbox" data-k="pum.allowNote"> ‘※ 사업 완료에 따른 지급조서 별첨’ 넣기</label>
+    </div>
+
+    <div class="sec" data-show="meet">
+      <h3>협의회</h3>
+      <label class="f"><span>협의회명</span><input data-k="pum.meetName" placeholder="2학기 정보부 업무 협의회"></label>
+      <div class="row">
+        <label class="f"><span>일시</span><input data-k="pum.when" placeholder="2026-12-18 16:30"></label>
+        <label class="f"><span>장소</span><input data-k="pum.place" placeholder="교내 정보부실"></label>
+      </div>
+      <label class="f"><span>협의 사항 <small>한 줄에 하나</small></span><textarea rows="3" data-k="pum.agenda"></textarea></label>
+      <label class="f"><span>참석자</span><input data-k="pum.people" placeholder="민경찬 외 4명"></label>
+      <div class="row">
+        <label class="f"><span>인원(명)</span><input type="number" min="0" data-k="pum.count" data-num></label>
+        <label class="f"><span>1인 단가(원)</span><input type="number" min="0" step="1000" data-k="pum.unit" data-num></label>
+      </div>
+    </div>
+
+    <div class="sec" data-show="etc">
+      <h3>소요예산</h3>
+      <label class="f"><span>소요예산(원)</span><input type="number" min="0" data-k="pum.total" data-num></label>
+    </div>
+
+    <div class="sec">
+      <h3>문서 내용 <span class="hint">위 입력으로 만든 항목 뒤에 이어 붙음</span></h3>
+      <label class="f"><span>도입 문장 <small>비워 두면 자동 생성</small></span><textarea rows="2" data-k="pum.intro" id="pumIntro"></textarea></label>
+      <label class="f"><span>추가 내용 <small>한 줄 = 한 항목 · Tab 키 = 공백 2칸</small></span><textarea rows="6" class="mono" data-k="pum.body" placeholder="  협조사항: 납품 시 담당자 입회&#10;구입 물품은 정보부에서 관리하고자 합니다."></textarea></label>
+      <p class="note">줄 맨 앞에 그대로 쓰면 <b>1. 2. 3.</b> · 공백 2칸이면 <b>가. 나. 다.</b> · 4칸이면 <b>1) 2)</b> · 6칸이면 <b>가) 나)</b> · 8칸이면 <b>(1)</b>. 공백 2칸 줄은 자동으로 만든 항목(가. 나. …) 다음 기호로 이어지고, 맨 앞 줄은 도입 문장 다음 번호로 새 문단이 됩니다.</p>
+    </div>
+
+    <div class="tot"><small>소요예산 합계</small><b id="pumTotal">0원</b><small id="pumHan"></small></div>
+
+    <div class="sec">
+      <h3>붙임</h3>
+      <div class="list" data-list="pum.atts"></div>
+      <div class="quick"><button class="btn sm" data-add="pum.atts">+ 붙임 추가</button></div>
+    </div>
+    <div class="sec">
+      <h3>자동 다듬기</h3>
+      <label class="chk"><input type="checkbox" data-k="pum.hangul"> 금액에 한글 병기 ‘금75,000원(금칠만오천원)’</label>
+      <label class="chk"><input type="checkbox" data-k="pum.fixDate"> 날짜를 ‘2026. 12. 9.’ 형식으로 바꾸기</label>
+      <label class="chk"><input type="checkbox" data-k="pum.weekday"> 날짜에 요일 붙이기</label>
+      <label class="chk"><input type="checkbox" data-k="pum.polish"> 공문서 바른 표현으로 고치기</label>
+      <label class="chk" id="inP"><input type="checkbox" data-k="pum.introNum"> 도입 문장에 문단 번호 붙이기 <small class="why"></small></label>
+    </div>
+  </section>
+
+  <style>
+  .pv{position:sticky;top:12px;align-self:start;display:grid;gap:10px}
+  .bar{display:flex;flex-wrap:wrap;gap:6px}
+  .sheet{background:#cfd8e1;border-radius:12px;padding:clamp(10px,2vw,22px);max-height:calc(100vh - 150px);overflow:auto}
+  .paper{background:var(--paper);color:#000;width:100%;max-width:794px;margin:0 auto;padding:clamp(18px,5%,58px) clamp(16px,6%,64px);box-shadow:0 1px 0 #fff inset,0 10px 30px #10223a33;min-height:560px;
+    font-family:"굴림체",GulimChe,"굴림",Gulim,"Noto Sans Mono CJK KR","Noto Sans KR",monospace;font-size:12pt;line-height:123%;color-scheme:light}
+  .paper .org{display:block;text-align:center;font-size:20pt;font-weight:bold;letter-spacing:.1em;margin:0 0 18pt;line-height:123%}
+  .paper .hd{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:1em;margin-bottom:2pt}
+  .paper .hd b{font-weight:bold}
+  .paper hr{border:0;border-top:2px solid #000;margin:8pt 0 10pt}
+  .paper p{margin:0;white-space:pre-wrap;word-break:break-all;overflow-wrap:anywhere;line-break:anywhere}
+  .paper .ln{display:flex}
+  .paper .ln .lb{flex:none;white-space:pre}
+  .paper .ln .tx{flex:1;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+  .paper .gap{height:1.23em}
+  .msgs{font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .msgs b{color:var(--acc)}
+  .msgs ul{margin:4px 0 0;padding-left:18px}
+  .spec{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}
+  .spec th,.spec td{border:1px solid var(--line);padding:5px 7px}
+  .spec td.n{text-align:right;white-space:nowrap}
+  .spec th{background:var(--sky2);font-weight:700}
+  @media(max-width:900px){.pv{position:static}.sheet{max-height:none}}
+  @media print{.top,.panel,.bar,.msgs,#specBox,.toast{display:none!important}.wrap{display:block;padding:0}.sheet{background:none;padding:0;max-height:none;overflow:visible}.paper{box-shadow:none;max-width:none;padding:0}body{background:#fff}}
+  </style>
+  <section class="pv" id="previewCol">
+    <div class="bar">
+      <button class="btn pri" data-copy="body">본문 복사(서식)</button>
+      <button class="btn" data-copy="title">제목 복사</button>
+      <button class="btn" data-copy="text">본문 텍스트 복사</button>
+      <button class="btn acc" id="saveBtn">보관함에 저장</button>
+      <button class="btn" id="printBtn">인쇄</button>
+      <button class="btn" id="resetBtn">새로 쓰기</button>
+    </div>
+    <div class="sheet"><article class="paper" id="paper"></article></div>
+    <div class="msgs" id="msgs" hidden></div>
+    <div class="msgs" id="specBox" hidden></div>
+  </section>
+</main>
+
+<style>
+.page{padding:18px max(3vw,14px) 40px;max-width:1100px;margin:0 auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:12px}
+.cardi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:6px}
+.cardi .k{font-size:12px;font-weight:700;color:var(--acc)}
+.cardi h4{margin:0;font-size:16px;line-height:1.3}
+.cardi .d{font-size:12px;color:var(--mut)}
+.cardi .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.help h2{font-size:20px;margin:22px 0 8px}
+.help table{width:100%;border-collapse:collapse;background:var(--card);font-size:14px}
+.help th,.help td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+.help th{background:var(--sky2);width:24%}
+.help pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;font-family:"굴림체",GulimChe,ui-monospace,monospace;font-size:14px;line-height:1.5}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 18px;border-radius:999px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
+.toast.on{opacity:1}
+</style>
+<section class="page" id="boxPage" hidden>
+  <div class="panel">
+    <h3 style="margin:0 0 6px">보관함</h3>
+    <p class="note" style="margin:0">이 기기 브라우저에만 저장됩니다. 다른 기기로 옮기려면 백업을 복사해 붙여넣으세요.</p>
+    <div class="bar" style="margin-top:10px">
+      <button class="btn sm" id="bkCopy">백업 복사</button>
+      <button class="btn sm" id="bkFile">백업 파일 내려받기</button>
+      <label class="btn sm" style="display:inline-flex;align-items:center">백업 파일 불러오기<input type="file" id="bkLoad" accept=".json,application/json" hidden></label>
+      <button class="btn sm" id="bkPaste">백업 붙여넣기</button>
+    </div>
+    <textarea id="bkArea" rows="4" hidden placeholder="백업 내용을 붙여넣고 ‘불러오기’를 누르세요" style="margin-top:8px"></textarea>
+    <button class="btn sm" id="bkApply" hidden style="margin-top:6px">불러오기</button>
+  </div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section class="page help" id="helpPage" hidden>
+  <div class="panel">
+  <h2 style="margin-top:0">에듀파인 본문 서식</h2>
+  <table><tr><th>글꼴·크기</th><td>굴림체 12포인트, 줄간격 123%. ‘본문 복사(서식)’는 이 서식을 담아 복사합니다. 붙여넣은 뒤 서식이 바뀌면 에듀파인에서 전체 선택 후 굴림체·12·123%를 한 번 지정하세요.</td></tr>
+  <tr><th>들여쓰기</th><td>첫째 항목은 왼쪽 끝, 하위 항목은 상위 항목보다 2타(한글 1자) 오른쪽. 굴림체는 고정폭이라 공백으로 맞춘 위치가 그대로 유지됩니다.</td></tr></table>
+  <h2>항목 기호</h2>
+  <pre>1. → 가. → 1) → 가) → (1) → (가) → ① → ㉮</pre>
+  <p class="note">항목이 하나뿐이면 ‘1.’ 없이 바로 씁니다. 기호와 내용 사이는 1타 띄웁니다.</p>
+  <h2>표기 규칙</h2>
+  <table>
+  <tr><th>날짜</th><td>2026. 12. 9.(수) — 연·월·일 대신 마침표, 앞자리 0 없음</td></tr>
+  <tr><th>시간</th><td>24시각제, 쌍점: 14:00, 08:30</td></tr>
+  <tr><th>기간</th><td>2026. 12. 1.∼12. 5. (물결표)</td></tr>
+  <tr><th>금액</th><td>금113,560원(금일십일만삼천오백육십원)</td></tr>
+  <tr><th>쌍점</th><td>앞은 붙이고 뒤는 1타: ‘일시: 2026. 12. 9.’</td></tr>
+  <tr><th>관련</th><td>1건: 1. 관련: 교육지원과-1234(2026. 3. 2.)<br>2건 이상: 1. 관련 아래에 가. 나.로 나열</td></tr>
+  <tr><th>붙임</th><td>1개: 붙임␣␣계획서 1부.␣␣끝.<br>여러 개: 붙임␣␣1. ○○ 1부. / 2. ○○ 1부.␣␣끝. (쌍점 없음)</td></tr>
+  <tr><th>끝</th><td>본문(또는 붙임) 마지막 글자에서 2타 띄우고 ‘끝.’</td></tr>
+  <tr><th>순서</th><td>일시 → 장소 → 대상 → 내용 → 협조사항</td></tr>
+  </table>
+  <h2>자동으로 고치는 표현</h2>
+  <table id="polishTable"></table>
+  <h2>오프라인으로 쓰기</h2>
+  <table><tr><th>파일로</th><td>index.html 하나만 있으면 인터넷 없이 브라우저에서 열어 그대로 씁니다.</td></tr>
+  <tr><th>앱으로 설치</th><td>GitHub Pages 등에 index.html·sw.js·manifest.webmanifest·아이콘을 올리고 한 번 열면, 이후에는 오프라인에서도 열리고 ‘앱 설치’로 바탕화면에 둘 수 있습니다.</td></tr></table>
+  </div>
+</section>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+/* ---------- 상태 ---------- */
+const KEY='gongmun-helper-v1', BOXKEY='gongmun-helper-box-v1';
+const TPL={
+  A:{kw:'[협조]',body:'  일시: \n  장소: \n  대상: \n  내용: \n  협조사항: '},
+  B:{kw:'',body:'  기간: \n  대상: \n  주요 내용\n    \n    \n  소요예산: '},
+  C:{kw:'[제출]',body:'  제출 기한: \n  제출 내용: \n  제출 방법: \n  담당자: '},
+  D:{kw:'[연수]',body:'  일시: \n  장소: \n  대상: \n  내용: \n  신청 기한: \n  신청 방법: '},
+  E:{kw:'',body:''}
+};
+const blank=()=>({
+  v:2,tab:'gian',
+  settings:{org:'대신중학교'},
+  gian:{kind:'A',keyword:'[협조]',recv:'',via:'',title:'',name:'',intro:'',wiho:true,introNum:true,body:TPL.A.body,rels:[],atts:[],fixDate:true,weekday:true,polish:true},
+  pum:{kind:'goods',title:'',purpose:'',budget:'',rels:[],items:[{name:'',spec:'',qty:1,unit:'개',price:0}],use:'',vendor:'',
+    target:'',when:'',allow:[{label:'강사수당',price:0,hours:1,people:1}],allowNote:true,
+    meetName:'',place:'',agenda:'',people:'',count:0,unit:0,intro:'',body:'',total:0,
+    atts:[{name:'지출(지급)품의서',qty:'1부'}],introNum:true,hangul:true,fixDate:true,weekday:true,polish:true}
+});
+const sample=()=>{const s=blank();
+  s.gian.title='2027학년도 1학기 학생 정보보호 교육 실시';s.gian.recv='내부결재';s.gian.keyword='';s.gian.kind='E';
+  s.gian.name='2027학년도 1학기 학생 정보보호 교육';
+  s.gian.rels=[{org:'서울특별시중부교육지원청 중등교육지원과',no:'12345',date:'2026-12-01',title:'2027학년도 학생 정보보호 교육 운영 안내'}];
+  s.gian.body='  일시: 2027-03-18 13:50~14:35 (6교시)\n  장소: 각 학급 교실(원격 방송)\n  대상: 전교생 312명\n  내용\n    개인정보 유출 예방과 비밀번호 관리\n    방과후 SNS 사용 시 주의할 점\n  협조사항: 담임교사는 방송 시청 지도\n교육 후 학급별 소감문을 2027-03-20까지 정보부로 제출하여 주시기 바랍니다.';
+  s.gian.atts=[{name:'학생 정보보호 교육 계획',qty:'1부'},{name:'방송 교육 자료',qty:'1부'}];
+  return s};
+let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+const oldV=S&&S.gian?(S.v||1):2;
+if(!S||!S.gian){S=sample()} else {const b=blank();S={...b,...S,settings:{...b.settings,...S.settings},gian:{...b.gian,...S.gian},pum:{...b.pum,...S.pum}}}
+/* v2: 줄 맨 앞 = 1., 공백 2칸 = 가. — 예전 규칙으로 저장된 내용은 한 단계씩 들여 맞춤 */
+function migrateBody(t){return String(t||'').split('\n').map(l=>{if(!l.trim())return l;const t2=l.trim();
+  if(/^(\d+\.|[가-하]\.|\d+\)|[가-하]\)|\(\d+\)|\([가-하]\)|[①-⑮]|[㉮-㉻]|※)/.test(t2))return t2;
+  const sp=l.match(/^[ \t]*/)[0].replace(/\t/g,'    ').length,d=t2.match(/^[-·•*∙▪◦○]+/);
+  const lv=d?2+d[0].length:2+Math.floor(sp/2);return ' '.repeat((lv-1)*2)+(d?t2.slice(d[0].length).trim():t2)}).join('\n')}
+if(oldV<2){S.gian.body=migrateBody(S.gian.body);S.pum.body=migrateBody(S.pum.body)}
+S.v=2;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const get=(p)=>p.split('.').reduce((o,k)=>o?.[k],S);
+const set=(p,v)=>{const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],S)[last]=v};
+const $=(q,r=document)=>r.querySelector(q), $$=(q,r=document)=>[...r.querySelectorAll(q)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=(m)=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),1800)};
+
+/* ---------- 한글 도우미 ---------- */
+const hasBatchim=(w)=>{w=String(w).replace(/[\s」』"'”’)\]]+$/,'');const c=w.slice(-1);if(!c)return false;const k=c.charCodeAt(0);
+  if(k>=0xAC00&&k<=0xD7A3)return (k-0xAC00)%28!==0;if(/[0-9]/.test(c))return '013678'.includes(c);return /[lmnLMN]/.test(c)};
+const josa=(w,a,b)=>w+(hasBatchim(w)?a:b);
+const won=n=>(Number(n)||0).toLocaleString('ko-KR');
+const hanMoney=(n)=>{n=Math.floor(Number(n)||0);if(!n)return '영';const d='영일이삼사오육칠팔구',sm=['','십','백','천'],bg=['','만','억','조'];let s='',i=0;
+  while(n>0){let ch=n%10000;if(ch){let c='';for(let j=0;j<4;j++){const v=ch%10;if(v)c=d[v]+sm[j]+c;ch=Math.floor(ch/10)}s=c+bg[i]+s}n=Math.floor(n/10000);i++}return s};
+const money=(n,han)=>`금${won(n)}원`+(han&&n?`(금${hanMoney(n)}원)`:'');
+const WD='일월화수목금토';
+const fmtYMD=(y,m,d,wd)=>{y=+y;m=+m;d=+d;const dt=new Date(y,m-1,d);if(dt.getMonth()!==m-1)return null;return `${y}. ${m}. ${d}.`+(wd?`(${WD[dt.getDay()]})`:'')};
+const fixDates=(t,wd)=>{
+  t=t.replace(/(\d{4})\s*(?:년|[-./])\s*(\d{1,2})\s*(?:월|[-./])\s*(\d{1,2})(?:\s*일|\.(?!\d))?(?:\s*\(\s*[월화수목금토일]\s*\))?/g,(m,y,mo,d)=>fmtYMD(y,mo,d,wd)??m);
+  t=t.replace(/(\d\.(?:\([월화수목금토일]\))?)\s*[~～]\s*(?=\d{1,4}\.\s)/g,'$1∼');
+  t=t.replace(/(^|[^\d])(\d{1,2})시\s*(\d{1,2})분/g,(m,p,h,mi)=>+h<=24?`${p}${h.padStart(2,'0')}:${mi.padStart(2,'0')}`:m);
+  t=t.replace(/(^|[^\d:])(\d{1,2})시(?=\s*(?:까지|부터|[~∼]|\)|,|$))/g,(m,p,h)=>+h<=24?`${p}${h.padStart(2,'0')}:00`:m);
+  return t};
+// [찾을 정규식, 바꿀 말, 표에 보일 이름(0이면 표에서 숨김)]
+const POLISH=[['금일(?![일이삼사오육칠팔구십백천만억조원])','오늘','금일'],['익일','다음 날'],['향후','앞으로'],['만전을 기해','최선을 다해'],['만전을 기하여','최선을 다하여',0],['에 의거하여','에 따라','의거하여'],['에 의거','에 따라',0],
+  ['방과후(?!학교)','방과 후','방과후'],['그 동안','그동안'],['안됩니다','안 됩니다'],['안되는','안 되는',0],['귀 교','귀교'],['기한내','기한 내'],['기간내','기간 내',0],['학교간','학교 간'],
+  ['참여시','참여 시'],['참석시','참석 시'],['제출시','제출 시'],['신청시','신청 시'],['방문시','방문 시'],['필요시','필요 시'],['에 위치한','에 있는','위치한']];
+$('#polishTable').innerHTML='<tr><th>고치기 전</th><th>고친 뒤</th></tr>'+POLISH.filter(p=>p[2]!==0).map(p=>`<tr><td>${esc(p[2]||p[0])}</td><td>${esc(p[1])}</td></tr>`).join('');
+const polish=(t,log)=>{for(const[a,b,lb]of POLISH){const re=new RegExp(a,'g');const n=(t.match(re)||[]).length;if(n){t=t.replace(re,b);const k=`${lb||a} → ${b}`;log.set(k,(log.get(k)||0)+n)}}return t};
+
+/* ---------- 항목 파서 ---------- */
+const LBL=[null,
+  i=>`${i}.`, i=>`${'가나다라마바사아자차카타파하'[i-1]||'거'}.`, i=>`${i})`, i=>`${'가나다라마바사아자차카타파하'[i-1]||'거'})`,
+  i=>`(${i})`, i=>`(${'가나다라마바사아자차카타파하'[i-1]||'거'})`, i=>'①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮'[i-1]||`(${i})`, i=>'㉮㉯㉰㉱㉲㉳㉴㉵㉶㉷㉸㉹㉺㉻'[i-1]||'㉮'];
+const MARK=[[/^\d+\.\s+/,1],[/^[가-힣]\.\s+/,2],[/^\d+\)\s*/,3],[/^[가-힣]\)\s*/,4],[/^\(\d+\)\s*/,5],[/^\([가-힣]\)\s*/,6],[/^[①-⑮]\s*/,7],[/^[㉮-㉻]\s*/,8]];
+// 줄 → {lv, text, note}
+function parseBody(src){
+  const out=[];
+  for(const raw of String(src||'').split('\n')){
+    if(!raw.trim())continue;
+    const sp=raw.match(/^[ \t　]*/)[0].replace(/\t/g,'    ').replace(/　/g,'  ').length;
+    let t=raw.trim(),lv=null;
+    if(/^붙임/.test(t))continue;
+    if(/^※/.test(t)){out.push({lv:null,text:t,note:true});continue}
+    for(const[re,l]of MARK){if(re.test(t)&&!(l===2&&!/^[가-하]\./.test(t))){lv=l;t=t.replace(re,'');break}}
+    if(lv==null){const d=t.match(/^[-·•*∙▪◦○]+/);
+      lv=1+Math.floor(sp/2);if(d){lv+=d[0].length;t=t.slice(d[0].length).trim()}}
+    if(!t)continue;
+    t=t.replace(/^([^:\d][^:]*?)\s*:\s*/,'$1: ').replace(/\s+끝\.?$/,'');
+    if(/^[^:]{1,20}:\s*$/.test(t))continue; // 값 없는 '키:' 줄
+    out.push({lv:Math.min(lv,8),text:t});
+  }
+  return out;
+}
+// 노드 [{lv,text,note}] → 줄 [{ind,lb,tx}]
+function layout(nodes){
+  const cnt=Array(10).fill(0),lines=[];let last=1;
+  const tops=nodes.filter(n=>n.lv===1&&!n.plain).length,hasPlain=nodes.some(n=>n.plain);
+  for(const n of nodes){
+    if(n.plain){lines.push({ind:0,lb:'',tx:n.text});last=1;continue}
+    if(n.note){lines.push({ind:Math.max(0,(last-1)*2+(tops<=1?0:0)),lb:'',tx:n.text});continue}
+    let lv=n.lv; if(lv>last+1)lv=last+1;
+    cnt[lv]++;for(let k=lv+1;k<10;k++)cnt[k]=0;
+    const noTop=lv===1&&tops<=1&&!hasPlain;
+    lines.push({ind:(lv-1)*2,lb:noTop?'':LBL[lv](cnt[lv]),tx:n.text});last=lv;
+  }
+  return lines;
+}
+const relText=r=>{let d='';if(r.date){const[y,m,dd]=r.date.split('-');d=`(${fmtYMD(y,m,dd,false)})`}
+  return `${(r.org||'').trim()}${r.no?'-'+String(r.no).trim():''}${d}${r.title?` 「${r.title.trim()}」`:''}`};
+function relNodes(rels){
+  rels=rels.filter(r=>r.org||r.no);if(!rels.length)return[];
+  if(rels.length===1)return[{lv:1,text:'관련: '+relText(rels[0])}];
+  return[{lv:1,text:'관련'},...rels.map(r=>({lv:2,text:relText(r)}))];
+}
+function attLines(atts){
+  atts=atts.filter(a=>a.name&&a.name.trim());if(!atts.length)return[];
+  const q=a=>{let s=(a.qty||'1부').trim();if(!/[.]$/.test(s))s+='.';return s};
+  if(atts.length===1)return[{ind:0,lb:'붙임  ',tx:`${atts[0].name.trim()} ${q(atts[0])}`}];
+  return atts.map((a,i)=>({ind:0,lb:(i?'      ':'붙임  ')+`${i+1}. `,tx:`${a.name.trim()} ${q(a)}`}));
+}
+
+/* ---------- 문서 조립 ---------- */
+function build(){
+  const isG=S.tab!=='pum', D=isG?S.gian:S.pum, log=new Map();
+  const clean=(t,wd=D.weekday)=>{t=String(t||'');if(D.fixDate)t=fixDates(t,wd);if(D.polish)t=polish(t,log);return t};
+  const rels=relNodes(D.rels);const hasRel=rels.length>0;
+  let title='',recv='',via='',intro='',kids=[],extraTop=[],tail=[],spec=null,total=null;
+  if(isG){
+    title=[D.keyword,D.title.trim()].filter(Boolean).join(' ');recv=D.recv||'내부결재';via=D.via;
+    const n=(D.name||D.title||'').trim()||'○○○';
+    const auto={A:`${josa(n,'을','를')} 아래와 같이 안내하오니 협조하여 주시기 바랍니다.`,
+      B:`${josa(n,'을','를')} 아래와 같이 추진하고자 합니다.`,
+      C:`${josa(n,'과','와')} 관련하여 아래와 같이 자료 제출을 요청하오니 기한 내 제출하여 주시기 바랍니다.`,
+      D:`${n} 참가를 아래와 같이 안내하오니 해당자가 참석할 수 있도록 협조하여 주시기 바랍니다.`,
+      E:`${josa(n,'을','를')} 아래와 같이 시행하고자 합니다.`}[D.kind];
+    intro=D.intro.trim()||((hasRel&&D.wiho?'위 호와 관련하여 ':'')+auto);
+    $('#gianIntro').placeholder=(hasRel&&D.wiho?'위 호와 관련하여 ':'')+auto;
+    const nodes=parseBody(D.body);
+    // 숫자 항목(새 큰 항목)이 나오면 그 뒤는 따로
+    let i=nodes.findIndex(x=>x.lv===1);if(i<0)i=nodes.length;
+    kids=nodes.slice(0,i);extraTop=nodes.slice(i);
+  }else{
+    title=D.title.trim();recv='내부결재';
+    const H=D.hangul,p=(D.purpose||'').trim();
+    if(D.kind==='goods'){
+      const it=D.items.filter(x=>x.name&&x.name.trim()).map(x=>({...x,amt:(+x.qty||0)*(+x.price||0)}));
+      total=it.reduce((a,x)=>a+x.amt,0);
+      intro=`${p?p+' 관련 ':''}물품을 아래와 같이 구입하고자 합니다.`;
+      const sum=it.length?(it.length===1?`${it[0].name.trim()} ${it[0].qty}${it[0].unit||''}`:`${it[0].name.trim()} 외 ${it.length-1}건`):'';
+      kids=[{lv:2,text:'구입 내역: '+sum},{lv:2,text:'용도: '+(D.use||'')},{lv:2,text:'구입처: '+(D.vendor||'')},
+        {lv:2,text:'소요예산: '+money(total,H)},{lv:2,text:'예산과목: '+(D.budget||'')}];
+      if(it.length&&it.length<=5){kids.push({lv:2,text:'산출내역'});it.forEach(x=>kids.push({lv:3,text:`${x.name.trim()}${x.spec?'('+x.spec.trim()+')':''}: ${won(x.price)}원 × ${x.qty}${x.unit||''} = ${won(x.amt)}원`}))}
+      else if(it.length)kids.push({lv:2,text:`산출내역: ${it[0].name.trim()} 외 ${it.length-1}건(품의 명세서 참조)`});
+      spec=it;
+    }else if(D.kind==='allow'){
+      const rows=D.allow.filter(r=>+r.price).map(r=>({...r,amt:(+r.price)*(+r.hours||1)*(+r.people||1)}));
+      total=rows.reduce((a,r)=>a+r.amt,0);
+      intro=`${p?p+' 관련 ':''}수당을 아래와 같이 지급하고자 합니다.`;
+      const rt=r=>`${r.label?r.label.trim()+': ':''}${won(r.price)}원 × ${r.hours}시간 × ${r.people}명 = ${won(r.amt)}원`;
+      kids=[{lv:2,text:'지급대상: '+(D.target||'')},{lv:2,text:'사업일시: '+(D.when||'')},{lv:2,text:'소요예산: '+money(total,H)},{lv:2,text:'예산과목: '+(D.budget||'')}];
+      if(rows.length===1)kids.push({lv:2,text:'산출내역: '+rt(rows[0])});
+      else if(rows.length){kids.push({lv:2,text:'산출내역'});rows.forEach(r=>kids.push({lv:3,text:rt(r)}))}
+      if(D.allowNote)tail.push({ind:0,lb:'',tx:'※ 사업 완료에 따른 지급조서 별첨'});
+    }else if(D.kind==='meet'){
+      const n=(D.meetName||p||'협의회').trim();total=(+D.count||0)*(+D.unit||0);
+      intro=`${josa(n,'을','를')} 아래와 같이 실시하고자 합니다.`;
+      const ag=String(D.agenda||'').split('\n').map(s=>s.replace(/^\s*(?:[-·•]+|\d+[.)]|[가-하][.)])\s*/,'').trim()).filter(Boolean);
+      kids=[{lv:2,text:'일시: '+(D.when||'')},{lv:2,text:'장소: '+(D.place||'')}];
+      if(ag.length===1)kids.push({lv:2,text:'협의사항: '+ag[0]});else if(ag.length){kids.push({lv:2,text:'협의사항'});ag.forEach(a=>kids.push({lv:3,text:a}))}
+      kids.push({lv:2,text:'참석자: '+[(D.people||'').trim(),D.count?`총 ${D.count}명`:''].filter(Boolean).join(', ')},
+        {lv:2,text:'소요예산: '+money(total,H)},{lv:2,text:'예산과목: '+(D.budget||'')},
+        {lv:2,text:total?`산출내역: ${won(D.unit)}원 × ${D.count}명 = ${won(total)}원`:'산출내역: '});
+    }else{
+      total=+D.total||0;const n=p||title||'○○○';
+      intro=`${josa(n,'을','를')} 아래와 같이 시행하고자 합니다.`;
+      if(total)kids.push({lv:2,text:'소요예산: '+money(total,H)});
+      if(D.budget)kids.push({lv:2,text:'예산과목: '+D.budget});
+    }
+    // 모든 품의 유형: 도입 문장 직접 입력 + 추가 내용(문단 번호 규칙)
+    $('#pumIntro').placeholder=intro;
+    if(D.intro&&D.intro.trim())intro=D.intro.trim();
+    {const nodes=parseBody(D.body);let i=nodes.findIndex(x=>x.lv===1);if(i<0)i=nodes.length;
+      kids.push(...nodes.slice(0,i));extraTop=nodes.slice(i);}
+    kids=kids.filter(k=>!/^[^:]{1,20}:\s*$/.test(k.text));
+  }
+  const plainIntro=!hasRel&&D.introNum===false;
+  const nodes=[...rels,{lv:1,text:clean(intro),plain:plainIntro},...kids.map(k=>({...k,text:k.note?k.text:clean(k.text)})),...extraTop.map(k=>({...k,text:clean(k.text)}))];
+  let lines=layout(nodes);
+  lines.push(...tail);
+  const att=attLines(D.atts);
+  if(att.length&&lines.length)lines.push({ind:0,lb:'',tx:''}); // 붙임 앞 빈 줄
+  lines.push(...att.map(a=>({...a,tx:clean(a.tx)})));
+  if(lines.length){const L=lines[lines.length-1];L.tx=L.tx.replace(/\s+$/,'')+'  끝.'}
+  return{title:clean(title,false),recv,via,lines,log,spec,total};
+}
+
+/* ---------- 미리보기 ---------- */
+// 굴림체 고정폭: 한글·전각 = 2칸, 영문·숫자·기호 = 1칸 (1칸 = 6pt = 0.5em)
+const cols=s=>[...s].reduce((a,c)=>a+(c.charCodeAt(0)<0x100?1:2),0);
+// 줄이 넘어가면 번호 뒤 첫 글자에 맞춰 내어쓰기
+function hang(l){let lb=l.lb?(l.lb.endsWith(' ')?l.lb:l.lb+' '):'',tx=l.tx;
+  if(!lb){const m=tx.match(/^(※\s*)/);if(m){lb='※ ';tx=tx.slice(m[1].length)}}
+  const hg=cols(lb);return{ml:l.ind+hg,hg,lb,tx}}
+const lineText=l=>' '.repeat(l.ind)+(l.lb?(l.lb.endsWith(' ')?l.lb:l.lb+' '):'')+l.tx;
+let doc;
+function render(){
+  const isG=S.tab!=='pum';
+  doc=build();
+  const P=$('#paper');
+  const org=esc(S.settings.org||'');
+  P.innerHTML=`<span class="org">${org}</span>`+
+    `<div class="hd"><b>수신</b><span>${esc(doc.recv)}</span></div>`+
+    `<div class="hd"><b>(경유)</b><span>${esc(doc.via||'')}</span></div>`+
+    `<div class="hd"><b>제목</b><span>${esc(doc.title)||'<span style="color:#999">제목을 입력하세요</span>'}</span></div><hr>`+
+    doc.lines.map(l=>{const h=hang(l);return `<p style="margin-left:${h.ml*0.5}em;text-indent:${-h.hg*0.5}em">${esc(h.lb)}${esc(h.tx)||'&nbsp;'}</p>`}).join('');
+  $$('#inG,#inP').forEach(el=>{const dis=(el.id==='inG'?S.gian:S.pum).rels.some(r=>r.org||r.no);el.querySelector('input').disabled=dis;el.style.opacity=dis?.55:1;
+    el.querySelector('.why').textContent=dis?'(관련 문서가 있으면 항상 번호를 붙입니다)':'— 끄면 도입 문장은 번호 없이 쓰고 다음 문단부터 1.'});
+  const m=$('#msgs');
+  if(doc.log.size){m.hidden=false;m.innerHTML=`<b>자동으로 고친 표현 ${[...doc.log.values()].reduce((a,b)=>a+b,0)}건</b><ul>${[...doc.log].map(([k,v])=>`<li>${esc(k)}${v>1?` (${v}회)`:''}</li>`).join('')}</ul>`}else m.hidden=true;
+  const sb=$('#specBox');
+  if(!isG&&S.pum.kind==='goods'&&doc.spec?.length){sb.hidden=false;
+    sb.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:inherit">품의 명세 (에듀파인 품목 입력용)</b><button class="btn sm" id="specCopy">명세 표 복사</button></div>
+    <div class="scroll"><table class="spec"><thead><tr><th>품명</th><th>규격</th><th>수량</th><th>단위</th><th>단가</th><th>금액</th></tr></thead><tbody>${doc.spec.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.spec)}</td><td class="n">${esc(x.qty)}</td><td>${esc(x.unit)}</td><td class="n">${won(x.price)}</td><td class="n">${won(x.amt)}</td></tr>`).join('')}<tr><th colspan="5">합계</th><td class="n"><b>${won(doc.total)}</b></td></tr></tbody></table></div>`;
+  }else sb.hidden=true;
+  if(!isG){$('#pumTotal').textContent=won(doc.total||0)+'원';$('#pumHan').textContent=doc.total?`금${hanMoney(doc.total)}원`:''}
+}
+
+/* ---------- 폼 바인딩 ---------- */
+const LISTS={
+  rels:{blank:()=>({org:'',no:'',date:'',title:''}),f:[['org','기관·부서명','교육지원과'],['no','문서번호','1234'],['date','날짜','', 'date'],['title','제목(선택)','']]},
+  atts:{blank:()=>({name:'',qty:'1부'}),f:[['name','붙임 파일명','○○ 계획'],['qty','부수','1부']]},
+  items:{blank:()=>({name:'',spec:'',qty:1,unit:'개',price:0}),f:[['name','품명','A4 복사용지'],['spec','규격','80g 2500매'],['qty','수량','1','number'],['unit','단위','개'],['price','단가(원)','0','number']]},
+  allow:{blank:()=>({label:'',price:0,hours:1,people:1}),f:[['label','구분','강사수당'],['price','단가(원)','0','number'],['hours','시간·횟수','1','number'],['people','인원','1','number']]}
+};
+function drawList(path){
+  const el=$(`[data-list="${path}"]`),arr=get(path),def=LISTS[path.split('.')[1]];
+  if(!arr.length){el.innerHTML=`<div class="empty">없음</div>`;return}
+  el.innerHTML=arr.map((r,i)=>`<div class="li"><div class="g">${def.f.map(([k,ph,ex,ty])=>`<label class="f" style="margin:0"><span>${ph}</span><input ${ty?`type="${ty}"`:''} ${ty==='number'?'min="0" inputmode="numeric"':''} data-li="${path}" data-i="${i}" data-f="${k}" value="${esc(r[k])}" placeholder="${esc(ex)}"></label>`).join('')}</div><button class="btn x" title="삭제" aria-label="삭제" data-del="${path}" data-i="${i}">×</button></div>`).join('');
+}
+function fill(){
+  $$('[data-k]').forEach(el=>{const v=get(el.dataset.k);if(el.type==='checkbox')el.checked=!!v;else el.value=v??''});
+  $$('[data-seg]').forEach(sg=>$$('button',sg).forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===get(sg.dataset.seg))));
+  ['gian.rels','gian.atts','pum.rels','pum.items','pum.allow','pum.atts'].forEach(drawList);
+  $$('[data-show]').forEach(s=>s.hidden=s.dataset.show!==S.pum.kind);
+}
+function showTab(t){
+  S.tab=t;save();
+  $$('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
+  $('#editor').hidden=!(t==='gian'||t==='pum');$('#formGian').hidden=t!=='gian';$('#formPum').hidden=t!=='pum';
+  $('#boxPage').hidden=t!=='box';$('#helpPage').hidden=t!=='help';
+  if(t==='box')drawBox();
+  if(t==='gian'||t==='pum')render();
+  try{history.replaceState(null,'','#'+t)}catch(e){}
+}
+document.addEventListener('input',e=>{
+  const el=e.target;
+  if(el.dataset.k){set(el.dataset.k,el.type==='checkbox'?el.checked:(el.dataset.num!=null?Number(el.value)||0:el.value))}
+  else if(el.dataset.li){const a=get(el.dataset.li);a[+el.dataset.i][el.dataset.f]=el.type==='number'?Number(el.value)||0:el.value}
+  else return;
+  save();render();
+});
+document.addEventListener('change',e=>{if(e.target.type==='checkbox'&&e.target.dataset.k){set(e.target.dataset.k,e.target.checked);save();render()}});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button,[data-tab]');if(!b)return;
+  if(b.dataset.tab)return showTab(b.dataset.tab);
+  const sg=b.closest('[data-seg]');
+  if(sg&&b.dataset.v){const p=sg.dataset.seg,old=get(p);set(p,b.dataset.v);
+    if(p==='gian.kind'&&old!==b.dataset.v){const prev=TPL[old];if(!S.gian.body.trim()||S.gian.body===prev.body)S.gian.body=TPL[b.dataset.v].body;if(!S.gian.keyword||S.gian.keyword===prev.kw)S.gian.keyword=TPL[b.dataset.v].kw}
+    save();fill();render();return}
+  if(b.dataset.add){get(b.dataset.add).push(LISTS[b.dataset.add.split('.')[1]].blank());save();drawList(b.dataset.add);render();
+    const ins=$$(`[data-li="${b.dataset.add}"]`);ins[ins.length-LISTS[b.dataset.add.split('.')[1]].f.length]?.focus();return}
+  if(b.dataset.del){get(b.dataset.del).splice(+b.dataset.i,1);save();drawList(b.dataset.del);render();return}
+  if(b.dataset.quick){const inp=b.dataset.quick==='gian'?$('#qGian'):$('#qPum');const r=parseRel(inp.value);
+    if(!r){toast('문서번호 형식을 찾지 못했어요: 기관-번호(날짜)');return}
+    get(b.dataset.quick+'.rels').push(r);inp.value='';save();drawList(b.dataset.quick+'.rels');render();toast('관련 문서를 추가했어요');return}
+  if(b.dataset.tpl){S.gian.body=TPL[S.gian.kind].body;S.gian.keyword=TPL[S.gian.kind].kw;save();fill();render();return}
+  if(b.dataset.copy)return doCopy(b.dataset.copy);
+});
+function parseRel(s){
+  s=String(s||'').trim().replace(/^\s*(관련\s*:?\s*|[가-하]\.\s*|\d+\.\s*)/,'');if(!s)return null;
+  const m=s.match(/^(.*?)-\s*(\d+)\s*(?:\(\s*(\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*[.일]?\s*\)?)?\s*[,]?\s*(.*)$/);
+  if(!m)return null;
+  const p=n=>String(n).padStart(2,'0');
+  return{org:m[1].trim(),no:m[2],date:m[3]?`${m[3]}-${p(m[4])}-${p(m[5])}`:'',title:(m[6]||'').replace(/^[「『"“'‘]+|[」』"”'’]+$/g,'').trim()};
+}
+
+/* Tab = 공백 2칸, Shift+Tab = 2칸 내어쓰기 */
+document.addEventListener('keydown',e=>{const ta=e.target;if(e.key!=='Tab'||!ta.matches('textarea.mono'))return;e.preventDefault();
+  const v=ta.value,a=ta.selectionStart,b=ta.selectionEnd,ls=v.lastIndexOf('\n',a-1)+1;
+  if(!e.shiftKey&&a===b){ta.value=v.slice(0,a)+'  '+v.slice(b);ta.selectionStart=ta.selectionEnd=a+2}
+  else{const le=b>a&&v[b-1]==='\n'?b-1:b,blk=v.slice(ls,le);const nb=blk.split('\n').map(l=>e.shiftKey?l.replace(/^ {1,2}/,''):'  '+l).join('\n');
+    ta.value=v.slice(0,ls)+nb+v.slice(le);const d=nb.length-blk.length;
+    if(a===b){ta.selectionStart=ta.selectionEnd=Math.max(ls,a+(e.shiftKey?d:2))}else{ta.selectionStart=ls;ta.selectionEnd=le+d}}
+  ta.dispatchEvent(new Event('input',{bubbles:true}))});
+
+/* ---------- 복사 ---------- */
+const nb=s=>esc(s).replace(/ {2,}/g,m=>'&nbsp;'.repeat(m.length)).replace(/^ /,'&nbsp;');
+function bodyHTML(){
+  const st=`font-family:'굴림체',GulimChe;font-size:12pt;line-height:123%;margin-top:0;margin-bottom:0;word-break:break-all;`;
+  return `<div style="${st}">`+doc.lines.map(l=>{const h=hang(l);return `<p style="${st}margin-left:${h.ml*6}pt;text-indent:${-h.hg*6}pt;">${nb(h.lb)}${esc(h.tx)||"&nbsp;"}</p>`}).join('')+'</div>';
+}
+async function copyRich(html,text){
+  try{if(window.ClipboardItem&&navigator.clipboard?.write){await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]);return true}}catch(e){}
+  try{const d=document.createElement('div');d.contentEditable='true';d.style.cssText='position:fixed;left:-9999px;top:0';d.innerHTML=html;document.body.appendChild(d);
+    const r=document.createRange();r.selectNodeContents(d);const s=getSelection();s.removeAllRanges();s.addRange(r);const ok=document.execCommand('copy');s.removeAllRanges();d.remove();if(ok)return true}catch(e){}
+  return copyText(text);
+}
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t);return true}catch(e){}
+  try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;left:-9999px';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}catch(e){return false}
+}
+async function doCopy(k){
+  render();const text=doc.lines.map(lineText).join('\n');let ok;
+  if(k==='title')ok=await copyText(doc.title);
+  else if(k==='text')ok=await copyText(text);
+  else ok=await copyRich(bodyHTML(),text);
+  toast(ok?({title:'제목을 복사했어요',text:'본문 텍스트를 복사했어요',body:'본문을 굴림체 12pt 서식으로 복사했어요'})[k]:'복사하지 못했어요. 미리보기를 직접 선택해 복사하세요');
+}
+document.addEventListener('click',async e=>{if(e.target.id==='specCopy'){const t=['품명\t규격\t수량\t단위\t단가\t금액',...doc.spec.map(x=>[x.name,x.spec,x.qty,x.unit,x.price,x.amt].join('\t'))].join('\n');toast(await copyText(t)?'명세 표를 복사했어요 (엑셀에 붙여넣기 가능)':'복사하지 못했어요')}});
+
+/* ---------- 보관함 ---------- */
+const loadBox=()=>{try{return JSON.parse(localStorage.getItem(BOXKEY))||[]}catch(e){return[]}};
+const saveBox=b=>{try{localStorage.setItem(BOXKEY,JSON.stringify(b));return true}catch(e){return false}};
+$('#saveBtn').onclick=()=>{
+  const mode=S.tab==='pum'?'pum':'gian',data=JSON.parse(JSON.stringify(S[mode]));render();
+  const box=loadBox(),now=new Date();
+  const ex=box.findIndex(x=>x.mode===mode&&x.title===doc.title&&doc.title);
+  const item={v:2,id:ex>=0?box[ex].id:Date.now().toString(36),mode,title:doc.title||'(제목 없음)',at:now.getTime(),data};
+  if(ex>=0)box[ex]=item;else box.unshift(item);
+  toast(saveBox(box)?(ex>=0?'같은 제목 문서를 덮어 저장했어요':'보관함에 저장했어요'):'저장하지 못했어요');
+};
+const KN={gian:{A:'안내·협조',B:'계획·보고',C:'제출 요청',D:'연수·출장',E:'내부결재·자유'},pum:{goods:'물품 구입',allow:'수당 지급',meet:'협의회',etc:'기타 지출'}};
+function drawBox(){
+  const box=loadBox();
+  $('#cards').innerHTML=box.length?box.map(x=>{const d=new Date(x.at);
+    return `<div class="cardi"><span class="k">${x.mode==='gian'?'기안문':'지출품의'} · ${esc(KN[x.mode][x.data.kind]||'')}</span><h4>${esc(x.title)}</h4><span class="d">${d.getFullYear()}. ${d.getMonth()+1}. ${d.getDate()}. ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} 저장</span>
+    <div class="acts"><button class="btn sm pri" data-open="${esc(x.id)}">불러오기</button><button class="btn sm" data-dup="${esc(x.id)}">복제해서 새로 쓰기</button><button class="btn sm" data-rm="${esc(x.id)}">삭제</button></div></div>`}).join('')
+    :`<div class="empty">저장한 문서가 없습니다. 작성 화면에서 ‘보관함에 저장’을 누르세요.</div>`;
+}
+let rmArm=null;
+$('#cards').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const box=loadBox();
+  const id=b.dataset.open||b.dataset.dup||b.dataset.rm,x=box.find(y=>y.id===id);if(!x)return;
+  if(b.dataset.rm){if(rmArm!==id){rmArm=id;b.textContent='한 번 더 누르면 삭제';return}saveBox(box.filter(y=>y.id!==id));rmArm=null;drawBox();toast('삭제했어요');return}
+  const b0=blank()[x.mode];S[x.mode]={...b0,...JSON.parse(JSON.stringify(x.data))};
+  if(!x.v)S[x.mode].body=migrateBody(S[x.mode].body);
+  if(b.dataset.dup){S[x.mode].title='';if(x.mode==='gian'){S.gian.rels=[]}}
+  save();fill();showTab(x.mode);toast(b.dataset.dup?'복제했어요. 제목과 관련 문서를 새로 넣으세요':'불러왔어요');
+});
+const bkJSON=()=>JSON.stringify({app:'gongmun-helper',v:1,box:loadBox()},null,1);
+const importBk=(t)=>{try{const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.box;if(!Array.isArray(arr))throw 0;
+  const cur=loadBox(),ids=new Set(cur.map(x=>x.id));const add=arr.filter(x=>x&&x.id&&x.data&&!ids.has(x.id));saveBox([...add,...cur]);drawBox();toast(`${add.length}건을 불러왔어요`)}catch(e){toast('백업 형식이 아니에요')}};
+$('#bkCopy').onclick=async()=>toast(await copyText(bkJSON())?'백업을 복사했어요. 메모장 등에 보관하세요':'복사하지 못했어요');
+$('#bkFile').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bkJSON()],{type:'application/json'}));const d=new Date();a.download=`공문서도우미_백업_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.json`;document.body.appendChild(a);a.click();a.remove();toast('백업 파일을 내려받아요')}catch(e){toast('이 화면에서는 내려받기가 막혀 있어요. ‘백업 복사’를 쓰세요')}};
+$('#bkLoad').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(importBk);e.target.value=''};
+$('#bkPaste').onclick=()=>{$('#bkArea').hidden=false;$('#bkApply').hidden=false;$('#bkArea').focus()};
+$('#bkApply').onclick=()=>{importBk($('#bkArea').value);$('#bkArea').value=''};
+
+/* ---------- 기타 ---------- */
+let resetArm=0;
+$('#resetBtn').onclick=e=>{const mode=S.tab==='pum'?'pum':'gian';
+  if(Date.now()-resetArm>3000){resetArm=Date.now();e.target.textContent='한 번 더 누르면 비움';setTimeout(()=>e.target.textContent='새로 쓰기',3000);return}
+  S[mode]=blank()[mode];save();fill();render();e.target.textContent='새로 쓰기';toast('새 문서를 시작해요')};
+$('#printBtn').onclick=()=>{try{window.print()}catch(e){toast('이 화면에서는 인쇄가 막혀 있어요')}};
+
+fill();
+const h=(location.hash||'').slice(1);showTab(['gian','pum','box','help'].includes(h)?h:(S.tab||'gian'));
+
+/* 오프라인 설치(PWA): 직접 호스팅한 https 주소에서만 등록 */
+try{if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window.self&&!/claude\.ai|claudeusercontent/.test(location.host)){navigator.serviceWorker.register('sw.js').catch(()=>{})}}catch(e){}
+}
+</script>
+</body>
+</html>
