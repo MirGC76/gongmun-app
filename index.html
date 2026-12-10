@@ -77,6 +77,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
 .li{display:grid;gap:6px;grid-template-columns:minmax(0,1fr) auto;align-items:start;background:var(--sky2);border-radius:8px;padding:8px}
 .li .g{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
 .li input{min-height:38px;font-size:15px;padding:6px 8px}
+.li .g label:has(input[data-f=vendor]){grid-column:span 2}
 .quick{display:flex;gap:6px;margin-top:8px}
 .quick input{flex:1}
 .note{font-size:13px;color:var(--mut);margin:6px 0 0}
@@ -156,12 +157,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
 
     <div class="sec" data-show="goods">
       <h3>구입 내역 <span class="hint">금액 자동 계산</span></h3>
+      <label class="f"><span>구입처 <small>구입처가 여러 곳이면 품목마다 구입처 칸에 따로 입력</small></span><input data-k="pum.vendor" placeholder="11번가(온라인 카드결재)"></label>
       <div class="list" data-list="pum.items"></div>
       <div class="quick"><button class="btn sm" data-add="pum.items">+ 품목 추가</button></div>
-      <div class="row" style="margin-top:10px">
-        <label class="f"><span>용도</span><input data-k="pum.use" placeholder="정보부 공문 출력 및 기기 관리"></label>
-        <label class="f"><span>구입처 <small>선택</small></span><input data-k="pum.vendor" placeholder="학교장터(S2B)"></label>
-      </div>
+      <label class="f" style="margin-top:10px"><span>용도</span><input data-k="pum.use" placeholder="정보부 공문 출력 및 기기 관리"></label>
     </div>
 
     <div class="sec" data-show="allow">
@@ -255,7 +254,6 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
     <div class="bar">
       <button class="btn pri" data-copy="body">본문 복사(서식)</button>
       <button class="btn" data-copy="title">제목 복사</button>
-      <button class="btn" data-copy="text">본문 텍스트 복사</button>
       <button class="btn acc" id="saveBtn">보관함에 저장</button>
       <button class="btn" id="printBtn">인쇄</button>
       <button class="btn" id="resetBtn">새로 쓰기</button>
@@ -461,7 +459,7 @@ function build(){
   const isG=S.tab!=='pum', D=isG?S.gian:S.pum, log=new Map();
   const clean=(t,wd=D.weekday)=>{t=String(t||'');if(D.fixDate)t=fixDates(t,wd);if(D.polish)t=polish(t,log);return t};
   const rels=relNodes(D.rels);const hasRel=rels.length>0;
-  let pumPlain=false,title='',recv='',via='',intro='',kids=[],extraTop=[],tail=[],spec=null,total=null;
+  let pumPlain=false,multiV=false,title='',recv='',via='',intro='',kids=[],extraTop=[],tail=[],spec=null,total=null;
   if(isG){
     title=[D.keyword,D.title.trim()].filter(Boolean).join(' ');recv=D.recv||'내부결재';via=D.via;
     const n=(D.name||D.title||'').trim()||'○○○';
@@ -483,11 +481,25 @@ function build(){
       const it=D.items.filter(x=>x.name&&x.name.trim()).map(x=>({...x,amt:(+x.qty||0)*(+x.price||0)}));
       total=it.reduce((a,x)=>a+x.amt,0);
       intro=`${p?p+' 관련 ':''}물품을 아래와 같이 구입하고자 합니다.`;
-      const sum=it.length?(it.length===1?`${it[0].name.trim()} ${it[0].qty}${it[0].unit||''}`:`${it[0].name.trim()} 외 ${it.length-1}건`):'';
-      kids=[{lv:2,text:'구입처: '+(D.vendor||'')},{lv:2,text:'구입 내역: '+sum},{lv:2,text:'용도: '+(D.use||'')},
-        {lv:2,text:'소요예산: '+money(total,H)},{lv:2,text:'예산과목: '+(D.budget||'')}];
-      if(it.length&&it.length<=5){kids.push({lv:2,text:'산출내역'});it.forEach(x=>kids.push({lv:3,text:`${x.name.trim()}${x.spec?'('+x.spec.trim()+')':''}: ${won(x.price)}원 × ${x.qty}${x.unit||''} = ${won(x.amt)}원`}))}
-      else if(it.length)kids.push({lv:2,text:`산출내역: ${it[0].name.trim()} 외 ${it.length-1}건(품의 명세서 참조)`});
+      const desc=a=>a.length?(a.length===1?`${a[0].name.trim()} ${a[0].qty}${a[0].unit||''}`:`${a[0].name.trim()} 외 ${a.length-1}건`):'';
+      const sum=desc(it);
+      // 구입처: 품목별 구입처가 비어 있으면 위의 구입처를 씀. 두 곳 이상이면 구입처별로 나눠 적음
+      it.forEach(x=>x.v=(x.vendor||'').trim()||(D.vendor||'').trim());
+      const gs=new Map();it.forEach(x=>{if(!gs.has(x.v))gs.set(x.v,[]);gs.get(x.v).push(x)});
+      multiV=gs.size>1;
+      // 산출내역: 품목 5개 이하는 계산식을 하위 항목으로, 6개 이상은 명세서 참조
+      const calc=(a,lv)=>!a.length?[]:a.length<=5?[{lv,text:'산출내역'},...a.map(x=>({lv:lv+1,text:`${x.name.trim()}${x.spec?'('+x.spec.trim()+')':''}: ${won(x.price)}원 × ${x.qty}${x.unit||''} = ${won(x.amt)}원`}))]
+        :[{lv,text:`산출내역: ${a[0].name.trim()} 외 ${a.length-1}건(품의 명세서 참조)`}];
+      if(multiV){
+        // 구입처가 여러 곳: 구입처마다 구입 내역·소요예산·산출내역을 다음 단계 번호로
+        kids=[];
+        for(const[v,a]of gs){const st=a.reduce((t,x)=>t+x.amt,0);
+          kids.push({lv:2,text:'구입처: '+(v||'구입처 미입력')},{lv:3,text:'구입 내역: '+desc(a)},{lv:3,text:'소요예산: '+money(st,H)},...calc(a,3))}
+        kids.push({lv:2,text:'용도: '+(D.use||'')},{lv:2,text:'총 소요예산: '+money(total,H)},{lv:2,text:'예산과목: '+(D.budget||'')});
+      }else{
+        kids=[{lv:2,text:'구입처: '+([...gs.keys()][0]||D.vendor||'')},{lv:2,text:'구입 내역: '+sum},{lv:2,text:'용도: '+(D.use||'')},
+          {lv:2,text:'소요예산: '+money(total,H)},{lv:2,text:'예산과목: '+(D.budget||'')},...calc(it,2)];
+      }
       spec=it;
     }else if(D.kind==='allow'){
       const rows=D.allow.filter(r=>+r.price).map(r=>({...r,amt:(+r.price)*(+r.hours||1)*(+r.people||1)}));
@@ -518,7 +530,7 @@ function build(){
     if(D.intro&&D.intro.trim())intro=D.intro.trim();
     kids=kids.filter(k=>!/^[^:]{1,20}:\s*$/.test(k.text));
     if(D.showCalc===false){const out=[];let skip=false;
-      for(const k of kids){if(k.lv===2&&/^산출내역/.test(k.text)){skip=true;continue}if(skip&&k.lv>2)continue;skip=false;out.push(k)}kids=out}
+      for(const k of kids){if(/^산출내역/.test(k.text)){skip=k.lv;continue}if(skip&&k.lv>skip)continue;skip=false;out.push(k)}kids=out}
     {const nodes=parseBody(D.body);
       // 도입 문장에 번호를 붙이지 않거나, 추가 내용에 새 문단(줄 맨 앞)이 없어 도입 문장만 남으면 → 자동 항목을 1. 2. 3.으로
       pumPlain=!hasRel&&(D.introNum===false||!nodes.some(x=>x.lv===1));
@@ -535,7 +547,7 @@ function build(){
   if(att.length&&lines.length)lines.push({ind:0,lb:'',tx:''}); // 붙임 앞 빈 줄
   lines.push(...att.map(a=>({...a,tx:clean(a.tx)})));
   if(lines.length){const L=lines[lines.length-1];L.tx=L.tx.replace(/\s+$/,'')+'  끝.'}
-  return{title:clean(title,false),recv,via,lines,log,spec,total};
+  return{multiV,title:clean(title,false),recv,via,lines,log,spec,total};
 }
 
 /* ---------- 미리보기 ---------- */
@@ -585,7 +597,7 @@ function render(){
   const sb=$('#specBox');
   if(!isG&&S.pum.kind==='goods'&&doc.spec?.length){sb.hidden=false;
     sb.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:inherit">품의 명세 (에듀파인 품목 입력용)</b><button class="btn sm" id="specCopy">명세 표 복사</button></div>
-    <div class="scroll"><table class="spec"><thead><tr><th>품명</th><th>규격</th><th>수량</th><th>단위</th><th>단가</th><th>금액</th></tr></thead><tbody>${doc.spec.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.spec)}</td><td class="n">${esc(x.qty)}</td><td>${esc(x.unit)}</td><td class="n">${won(x.price)}</td><td class="n">${won(x.amt)}</td></tr>`).join('')}<tr><th colspan="5">합계</th><td class="n"><b>${won(doc.total)}</b></td></tr></tbody></table></div>`;
+    <div class="scroll"><table class="spec"><thead><tr><th>품명</th><th>규격</th><th>수량</th><th>단위</th><th>단가</th><th>금액</th>${doc.multiV?'<th>구입처</th>':''}</tr></thead><tbody>${doc.spec.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.spec)}</td><td class="n">${esc(x.qty)}</td><td>${esc(x.unit)}</td><td class="n">${won(x.price)}</td><td class="n">${won(x.amt)}</td>${doc.multiV?`<td>${esc(x.v)}</td>`:''}</tr>`).join('')}<tr><th colspan="5">합계</th><td class="n"><b>${won(doc.total)}</b></td>${doc.multiV?'<td></td>':''}</tr></tbody></table></div>`;
   }else sb.hidden=true;
   if(!isG){$('#pumTotal').textContent=won(doc.total||0)+'원';$('#pumHan').textContent=doc.total?`금${hanMoney(doc.total)}원`:''}
 }
@@ -594,7 +606,7 @@ function render(){
 const LISTS={
   rels:{blank:()=>({org:'',no:'',date:'',title:''}),f:[['org','기관·부서명','교육지원과'],['no','문서번호','1234'],['date','날짜','', 'date'],['title','제목(선택)','']]},
   atts:{blank:()=>({name:'',qty:'1부'}),f:[['name','붙임 파일명','○○ 계획'],['qty','부수','1부']]},
-  items:{blank:()=>({name:'',spec:'',qty:1,unit:'개',price:0}),f:[['name','품명','A4 복사용지'],['spec','규격','80g 2500매'],['qty','수량','1','number'],['unit','단위','개'],['price','단가(원)','0','number']]},
+  items:{blank:()=>({name:'',spec:'',qty:1,unit:'개',price:0,vendor:''}),f:[['name','품명','A4 복사용지'],['spec','규격','80g 2500매'],['qty','수량','1','number'],['unit','단위','개'],['price','단가(원)','0','number'],['vendor','구입처','비우면 위 구입처']]},
   allow:{blank:()=>({label:'',price:0,hours:1,people:1}),f:[['label','구분','강사수당'],['price','단가(원)','0','number'],['hours','시간·횟수','1','number'],['people','인원','1','number']]}
 };
 function drawList(path){
@@ -682,7 +694,7 @@ async function doCopy(k){
   else ok=await copyRich(bodyHTML(),text);
   toast(ok?({title:'제목을 복사했어요',text:'본문 텍스트를 복사했어요',body:'본문을 굴림체 12pt 서식으로 복사했어요'})[k]:'복사하지 못했어요. 미리보기를 직접 선택해 복사하세요');
 }
-document.addEventListener('click',async e=>{if(e.target.id==='specCopy'){const t=['품명\t규격\t수량\t단위\t단가\t금액',...doc.spec.map(x=>[x.name,x.spec,x.qty,x.unit,x.price,x.amt].join('\t'))].join('\n');toast(await copyText(t)?'명세 표를 복사했어요 (엑셀에 붙여넣기 가능)':'복사하지 못했어요')}});
+document.addEventListener('click',async e=>{if(e.target.id==='specCopy'){const mv=doc.multiV,t=['품명\t규격\t수량\t단위\t단가\t금액'+(mv?'\t구입처':''),...doc.spec.map(x=>[x.name,x.spec,x.qty,x.unit,x.price,x.amt,...(mv?[x.v]:[])].join('\t'))].join('\n');toast(await copyText(t)?'명세 표를 복사했어요 (엑셀에 붙여넣기 가능)':'복사하지 못했어요')}});
 
 /* ---------- 보관함 ---------- */
 const loadBox=()=>{try{return JSON.parse(localStorage.getItem(BOXKEY))||[]}catch(e){return[]}};
