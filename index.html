@@ -235,6 +235,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
   .paper .ln .lb{flex:none;white-space:pre}
   .paper .ln .tx{flex:1;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
   .paper .gap{height:1.23em}
+  .tgt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+  .tgt>span{font-weight:700}
+  .tgt label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+  .tgt input{width:76px;min-height:36px;padding:4px 8px}
+  .tgt small{color:var(--mut);flex-basis:100%}
+  .paper.edu{overflow-x:auto}.paper.edu p{white-space:pre;word-break:normal;overflow-wrap:normal;font-size:var(--efs,12pt)}
   .msgs{font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
   .msgs b{color:var(--acc)}
   .msgs ul{margin:4px 0 0;padding-left:18px}
@@ -253,6 +259,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
       <button class="btn acc" id="saveBtn">보관함에 저장</button>
       <button class="btn" id="printBtn">인쇄</button>
       <button class="btn" id="resetBtn">새로 쓰기</button>
+    </div>
+    <div class="tgt">
+      <span>붙여넣을 곳</span>
+      <div class="seg" data-seg="settings.target"><button data-v="edu">에듀파인</button><button data-v="hwp">한글·워드</button></div>
+      <label id="colsBox">한 줄 칸 수 <input type="number" min="40" max="120" data-k="settings.cols" data-num></label>
+      <small id="tgtHint"></small>
     </div>
     <div class="sheet"><article class="paper" id="paper"></article></div>
     <div class="msgs" id="msgs" hidden></div>
@@ -334,7 +346,7 @@ const TPL={
 };
 const blank=()=>({
   v:3,tab:'gian',
-  settings:{org:'○○중학교'},
+  settings:{org:'○○중학교',target:'edu',cols:84},
   gian:{kind:'A',keyword:'[협조]',recv:'',via:'',title:'',name:'',intro:'',wiho:true,introNum:true,body:TPL.A.body,rels:[],atts:[],fixDate:true,weekday:true,polish:true},
   pum:{kind:'goods',title:'',purpose:'',budget:'',rels:[],items:[{name:'',spec:'',qty:1,unit:'개',price:0}],use:'',vendor:'',
     target:'',when:'',allow:[{label:'강사수당',price:0,hours:1,people:1}],allowNote:true,
@@ -531,8 +543,23 @@ const cols=s=>[...s].reduce((a,c)=>a+(c.charCodeAt(0)<0x100?1:2),0);
 function hang(l){let lb=l.lb?(l.lb.endsWith(' ')?l.lb:l.lb+' '):'',tx=l.tx;
   if(!lb){const m=tx.match(/^(※\s*)/);if(m){lb='※ ';tx=tx.slice(m[1].length)}}
   const hg=cols(lb);return{ml:l.ind+hg,hg,lb,tx}}
+// 에듀파인: 여백 서식을 제대로 읽지 못하므로 공백으로 들여쓰고, 한 줄 칸 수에서 직접 줄을 나눠 내어쓰기
+const KIN=').,]」』%:;!?';
+function eduWrap(l,N){const h=hang(l),out=[],pad=' '.repeat(h.ml);let cur=' '.repeat(h.ml-h.hg)+h.lb,w=cols(cur);
+  for(const ch of h.tx){const cw=ch.charCodeAt(0)<0x100?1:2;
+    if(w+cw>N&&w>h.ml&&!(KIN.includes(ch)&&w+cw<=N+1)){out.push(cur.replace(/\s+$/,''));cur=pad;w=h.ml;if(ch===' ')continue}
+    cur+=ch;w+=cw}
+  out.push(cur.replace(/\s+$/,''));return out}
+const isEdu=()=>S.settings.target!=='hwp';
+const eduCols=()=>Math.min(120,Math.max(40,+S.settings.cols||84));
+const eduLines=()=>doc.lines.flatMap(l=>eduWrap(l,eduCols()));
 const lineText=l=>' '.repeat(l.ind)+(l.lb?(l.lb.endsWith(' ')?l.lb:l.lb+' '):'')+l.tx;
 let doc;
+// 에듀파인 미리보기: 한 줄 칸 수가 용지 폭에 다 들어오도록 글자 크기만 줄여 보여 줌(복사 서식은 12pt 그대로)
+function fitEdu(){const P=$('#paper');if(!P.classList.contains('edu')){P.style.removeProperty('--efs');return}
+  const cs=getComputedStyle(P),w=P.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+  P.style.setProperty('--efs',Math.min(16,Math.floor(w/(eduCols()*0.5)*10)/10)+'px')}
+try{new ResizeObserver(()=>fitEdu()).observe(document.querySelector('.sheet'))}catch(e){}
 function render(){
   const isG=S.tab!=='pum';
   doc=build();
@@ -542,7 +569,11 @@ function render(){
     `<div class="hd"><b>수신</b><span>${esc(doc.recv)}</span></div>`+
     `<div class="hd"><b>(경유)</b><span>${esc(doc.via||'')}</span></div>`+
     `<div class="hd"><b>제목</b><span>${esc(doc.title)||'<span style="color:#999">제목을 입력하세요</span>'}</span></div><hr>`+
-    doc.lines.map(l=>{const h=hang(l);return `<p style="margin-left:${h.ml*0.5}em;text-indent:${-h.hg*0.5}em">${esc(h.lb)}${esc(h.tx)||'&nbsp;'}</p>`}).join('');
+    (isEdu()?eduLines().map(t=>`<p>${esc(t)||'&nbsp;'}</p>`).join(''):
+    doc.lines.map(l=>{const h=hang(l);return `<p style="margin-left:${h.ml*0.5}em;text-indent:${-h.hg*0.5}em">${esc(h.lb)}${esc(h.tx)||'&nbsp;'}</p>`}).join(''));
+  P.classList.toggle('edu',isEdu());fitEdu();
+  $('#colsBox').hidden=!isEdu();
+  $('#tgtHint').textContent=isEdu()?'공백으로 들여쓰고 한 줄 칸 수에서 미리 줄을 나눕니다. 에듀파인에서 줄 끝이 한 글자씩 밀려 넘어가면 칸 수를 1~2 줄이세요.':'여백·내어쓰기 서식으로 복사합니다(한글·워드용).';
   $$('#inG,#inP').forEach(el=>{const dis=(el.id==='inG'?S.gian:S.pum).rels.some(r=>r.org||r.no);el.querySelector('input').disabled=dis;el.style.opacity=dis?.55:1;
     el.querySelector('.why').textContent=dis?'(관련 문서가 있으면 항상 번호를 붙입니다)':'— 끄면 도입 문장은 번호 없이 쓰고 다음 문단부터 1.'});
   const m=$('#msgs');
@@ -627,6 +658,7 @@ document.addEventListener('keydown',e=>{const ta=e.target;if(e.key!=='Tab'||!ta.
 const nb=s=>esc(s).replace(/ {2,}/g,m=>'&nbsp;'.repeat(m.length)).replace(/^ /,'&nbsp;');
 function bodyHTML(){
   const st=`font-family:'굴림체',GulimChe;font-size:12pt;line-height:123%;margin-top:0;margin-bottom:0;word-break:break-all;`;
+  if(isEdu())return `<div style="${st}">`+eduLines().map(t=>`<p style="${st}">${esc(t).replace(/ /g,'&nbsp;')||'&nbsp;'}</p>`).join('')+'</div>';
   return `<div style="${st}">`+doc.lines.map(l=>{const h=hang(l);return `<p style="${st}margin-left:${h.ml*6}pt;text-indent:${-h.hg*6}pt;">${nb(h.lb)}${esc(h.tx)||"&nbsp;"}</p>`}).join('')+'</div>';
 }
 async function copyRich(html,text){
@@ -640,7 +672,7 @@ async function copyText(t){
   try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;left:-9999px';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}catch(e){return false}
 }
 async function doCopy(k){
-  render();const text=doc.lines.map(lineText).join('\n');let ok;
+  render();const text=isEdu()?eduLines().join('\n'):doc.lines.map(lineText).join('\n');let ok;
   if(k==='title')ok=await copyText(doc.title);
   else if(k==='text')ok=await copyText(text);
   else ok=await copyRich(bodyHTML(),text);
