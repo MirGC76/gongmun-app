@@ -151,7 +151,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
     <div class="sec">
       <h3>관련 문서 <span class="hint">없으면 생략</span></h3>
       <div class="list" data-list="pum.rels"></div>
-      <div class="quick"><input id="qPum" placeholder="붙여넣기: 대신중학교-1234(2026. 3. 2.) 「2026학년도 정보부 운영 계획」"><button class="btn sm" data-quick="pum">인식</button><button class="btn sm" data-add="pum.rels">+ 직접</button></div>
+      <div class="quick"><input id="qPum" placeholder="붙여넣기: ○○중학교-1234(2026. 3. 2.) 「2026학년도 정보부 운영 계획」"><button class="btn sm" data-quick="pum">인식</button><button class="btn sm" data-add="pum.rels">+ 직접</button></div>
     </div>
 
     <div class="sec" data-show="goods">
@@ -333,8 +333,8 @@ const TPL={
   E:{kw:'',body:''}
 };
 const blank=()=>({
-  v:2,tab:'gian',
-  settings:{org:'대신중학교'},
+  v:3,tab:'gian',
+  settings:{org:'○○중학교'},
   gian:{kind:'A',keyword:'[협조]',recv:'',via:'',title:'',name:'',intro:'',wiho:true,introNum:true,body:TPL.A.body,rels:[],atts:[],fixDate:true,weekday:true,polish:true},
   pum:{kind:'goods',title:'',purpose:'',budget:'',rels:[],items:[{name:'',spec:'',qty:1,unit:'개',price:0}],use:'',vendor:'',
     target:'',when:'',allow:[{label:'강사수당',price:0,hours:1,people:1}],allowNote:true,
@@ -349,7 +349,7 @@ const sample=()=>{const s=blank();
   s.gian.atts=[{name:'학생 정보보호 교육 계획',qty:'1부'},{name:'방송 교육 자료',qty:'1부'}];
   return s};
 let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-const oldV=S&&S.gian?(S.v||1):2;
+const oldV=S&&S.gian?(S.v||1):3;
 if(!S||!S.gian){S=sample()} else {const b=blank();S={...b,...S,settings:{...b.settings,...S.settings},gian:{...b.gian,...S.gian},pum:{...b.pum,...S.pum}}}
 /* v2: 줄 맨 앞 = 1., 공백 2칸 = 가. — 예전 규칙으로 저장된 내용은 한 단계씩 들여 맞춤 */
 function migrateBody(t){return String(t||'').split('\n').map(l=>{if(!l.trim())return l;const t2=l.trim();
@@ -357,7 +357,9 @@ function migrateBody(t){return String(t||'').split('\n').map(l=>{if(!l.trim())re
   const sp=l.match(/^[ \t]*/)[0].replace(/\t/g,'    ').length,d=t2.match(/^[-·•*∙▪◦○]+/);
   const lv=d?2+d[0].length:2+Math.floor(sp/2);return ' '.repeat((lv-1)*2)+(d?t2.slice(d[0].length).trim():t2)}).join('\n')}
 if(oldV<2){S.gian.body=migrateBody(S.gian.body);S.pum.body=migrateBody(S.pum.body)}
-S.v=2;
+/* v3: 기본 기관명을 ○○중학교로 — 예전 기본값이 그대로 저장돼 있으면 바꿈 */
+if(oldV<3&&S.settings.org==='대신중학교')S.settings.org='○○중학교';
+S.v=3;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const get=(p)=>p.split('.').reduce((o,k)=>o?.[k],S);
 const set=(p,v)=>{const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],S)[last]=v};
