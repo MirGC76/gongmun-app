@@ -345,8 +345,8 @@ const TPL={
   E:{kw:'',body:''}
 };
 const blank=()=>({
-  v:3,tab:'gian',
-  settings:{org:'○○중학교',target:'edu',cols:84},
+  v:4,tab:'gian',
+  settings:{org:'○○중학교',target:'edu',cols:82},
   gian:{kind:'A',keyword:'[협조]',recv:'',via:'',title:'',name:'',intro:'',wiho:true,introNum:true,body:TPL.A.body,rels:[],atts:[],fixDate:true,weekday:true,polish:true},
   pum:{kind:'goods',title:'',purpose:'',budget:'',rels:[],items:[{name:'',spec:'',qty:1,unit:'개',price:0}],use:'',vendor:'',
     target:'',when:'',allow:[{label:'강사수당',price:0,hours:1,people:1}],allowNote:true,
@@ -361,7 +361,7 @@ const sample=()=>{const s=blank();
   s.gian.atts=[{name:'학생 정보보호 교육 계획',qty:'1부'},{name:'방송 교육 자료',qty:'1부'}];
   return s};
 let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-const oldV=S&&S.gian?(S.v||1):3;
+const oldV=S&&S.gian?(S.v||1):4;
 if(!S||!S.gian){S=sample()} else {const b=blank();S={...b,...S,settings:{...b.settings,...S.settings},gian:{...b.gian,...S.gian},pum:{...b.pum,...S.pum}}}
 /* v2: 줄 맨 앞 = 1., 공백 2칸 = 가. — 예전 규칙으로 저장된 내용은 한 단계씩 들여 맞춤 */
 function migrateBody(t){return String(t||'').split('\n').map(l=>{if(!l.trim())return l;const t2=l.trim();
@@ -371,7 +371,9 @@ function migrateBody(t){return String(t||'').split('\n').map(l=>{if(!l.trim())re
 if(oldV<2){S.gian.body=migrateBody(S.gian.body);S.pum.body=migrateBody(S.pum.body)}
 /* v3: 기본 기관명을 ○○중학교로 — 예전 기본값이 그대로 저장돼 있으면 바꿈 */
 if(oldV<3&&S.settings.org==='대신중학교')S.settings.org='○○중학교';
-S.v=3;
+/* v4: 에듀파인 한 줄은 82칸 — 예전 기본값 84를 82로 */
+if(oldV<4&&(+S.settings.cols===84||!S.settings.cols))S.settings.cols=82;
+S.v=4;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const get=(p)=>p.split('.').reduce((o,k)=>o?.[k],S);
 const set=(p,v)=>{const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],S)[last]=v};
@@ -547,11 +549,13 @@ function hang(l){let lb=l.lb?(l.lb.endsWith(' ')?l.lb:l.lb+' '):'',tx=l.tx;
 const KIN=').,]」』%:;!?';
 function eduWrap(l,N){const h=hang(l),out=[],pad=' '.repeat(h.ml);let cur=' '.repeat(h.ml-h.hg)+h.lb,w=cols(cur);
   for(const ch of h.tx){const cw=ch.charCodeAt(0)<0x100?1:2;
-    if(w+cw>N&&w>h.ml&&!(KIN.includes(ch)&&w+cw<=N+1)){out.push(cur.replace(/\s+$/,''));cur=pad;w=h.ml;if(ch===' ')continue}
+    if(w+cw>N&&w>h.ml){let carry='';
+      if(KIN.includes(ch)&&cur.length>pad.length+1&&cur.slice(-1)!==' '){carry=cur.slice(-1);cur=cur.slice(0,-1)} // 문장부호가 줄 맨 앞에 오지 않게
+      out.push(cur.replace(/\s+$/,''));cur=pad+carry;w=h.ml+cols(carry);if(ch===' ')continue}
     cur+=ch;w+=cw}
   out.push(cur.replace(/\s+$/,''));return out}
 const isEdu=()=>S.settings.target!=='hwp';
-const eduCols=()=>Math.min(120,Math.max(40,+S.settings.cols||84));
+const eduCols=()=>Math.min(120,Math.max(40,+S.settings.cols||82));
 const eduLines=()=>doc.lines.flatMap(l=>eduWrap(l,eduCols()));
 const lineText=l=>' '.repeat(l.ind)+(l.lb?(l.lb.endsWith(' ')?l.lb:l.lb+' '):'')+l.tx;
 let doc;
@@ -573,7 +577,7 @@ function render(){
     doc.lines.map(l=>{const h=hang(l);return `<p style="margin-left:${h.ml*0.5}em;text-indent:${-h.hg*0.5}em">${esc(h.lb)}${esc(h.tx)||'&nbsp;'}</p>`}).join(''));
   P.classList.toggle('edu',isEdu());fitEdu();
   $('#colsBox').hidden=!isEdu();
-  $('#tgtHint').textContent=isEdu()?'공백으로 들여쓰고 한 줄 칸 수에서 미리 줄을 나눕니다. 에듀파인에서 줄 끝이 한 글자씩 밀려 넘어가면 칸 수를 1~2 줄이세요.':'여백·내어쓰기 서식으로 복사합니다(한글·워드용).';
+  $('#tgtHint').textContent=isEdu()?'공백으로 들여쓰고 한 줄 칸 수에서 미리 줄을 나눕니다. 에듀파인 기안문 한 줄은 82칸입니다. 붙여넣은 뒤 문장을 고치면 줄이 어긋나므로, 앱에서 고친 뒤 다시 복사하세요.':'여백·내어쓰기 서식으로 복사합니다(한글·워드용).';
   $$('#inG,#inP').forEach(el=>{const dis=(el.id==='inG'?S.gian:S.pum).rels.some(r=>r.org||r.no);el.querySelector('input').disabled=dis;el.style.opacity=dis?.55:1;
     el.querySelector('.why').textContent=dis?'(관련 문서가 있으면 항상 번호를 붙입니다)':'— 끄면 도입 문장은 번호 없이 쓰고 다음 문단부터 1.'});
   const m=$('#msgs');
