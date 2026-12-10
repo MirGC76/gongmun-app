@@ -42,6 +42,7 @@ button,input,select,textarea{font:inherit;color:inherit}
     <label class="org">기관명 <input id="orgName" data-k="settings.org" placeholder="○○중학교"></label>
   </div>
   <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="check" aria-selected="false">문서점검</button>
     <button class="tab" role="tab" data-tab="gian" aria-selected="true">기안문</button>
     <button class="tab" role="tab" data-tab="pum" aria-selected="false">지출품의</button>
     <button class="tab" role="tab" data-tab="box" aria-selected="false">보관함</button>
@@ -157,7 +158,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
 
     <div class="sec" data-show="goods">
       <h3>구입 내역 <span class="hint">금액 자동 계산</span></h3>
-      <label class="f"><span>구입처 <small>구입처가 여러 곳이면 품목마다 구입처 칸에 따로 입력</small></span><input data-k="pum.vendor" placeholder="11번가(온라인 카드결재)"></label>
+      <label class="f"><span>구입처 <small>구입처가 여러 곳이면 품목마다 구입처 칸에 따로 입력</small></span><input data-k="pum.vendor" placeholder="11번가(온라인 카드결제)"></label>
       <div class="list" data-list="pum.items"></div>
       <div class="quick"><button class="btn sm" data-add="pum.items">+ 품목 추가</button></div>
       <label class="f" style="margin-top:10px"><span>용도</span><input data-k="pum.use" placeholder="정보부 공문 출력 및 기기 관리"></label>
@@ -289,6 +290,44 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 18px;border-radius:999px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 .toast.on{opacity:1}
 </style>
+<style>
+.chkg{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:16px;align-items:start}
+.chkg h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#ckIn{min-height:420px;font-size:15px;line-height:1.55;white-space:pre;overflow-x:auto}
+.ckleg{display:flex;flex-wrap:wrap;gap:6px;font-size:13px;margin:8px 0}
+.cat{display:inline-block;border-radius:5px;padding:0 7px;font-size:12px;font-weight:700;color:#10223a;white-space:nowrap}
+.c-f{background:#ffe86b}.c-t{background:#b6f0c4}.c-s{background:#ffc4cf}
+.ckpaper{background:#fff;color:#000;border:1px solid var(--line);border-radius:8px;padding:16px 18px;font-family:"굴림체",GulimChe,"Noto Sans Mono CJK KR",monospace;font-size:11.5pt;line-height:1.6;white-space:pre-wrap;word-break:break-all;max-height:420px;overflow:auto;color-scheme:light}
+.ckpaper mark{color:inherit;border-radius:2px;padding:0 1px;cursor:pointer}
+.ckpaper mark.mk-f{background:#ffe86b}.ckpaper mark.mk-t{background:#b6f0c4}.ckpaper mark.mk-s{background:#ffc4cf}
+.ckpaper mark.ins{background:none;color:#d4380d;font-weight:700;border:1px dashed #d4380d}
+.ckpaper mark.on{outline:2px solid #ff7a1a}
+.cksum{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;font-weight:400}
+.cklist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;max-height:460px;overflow:auto}
+.cklist li{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;cursor:pointer;background:var(--card)}
+.cklist li:hover{border-color:var(--sky)}
+.cklist .ln{color:var(--mut);font-size:12px;margin:0 6px}
+.cklist .fx{font-family:"굴림체",GulimChe,ui-monospace,monospace;font-size:13px;margin-top:3px;overflow-wrap:anywhere}
+.cklist .fx del{color:#c0392b}.cklist .fx ins{color:#1a7f37;text-decoration:none;font-weight:700}
+.ckok{padding:18px;text-align:center;color:var(--mut);font-size:14px}
+@media(max-width:900px){.chkg{grid-template-columns:minmax(0,1fr)}#ckIn{min-height:260px}}
+</style>
+<section class="page" id="checkPage" hidden>
+  <div class="chkg">
+    <div class="panel">
+      <h3>기안문 붙여넣기 <span style="display:flex;gap:6px"><button class="btn sm" id="ckSample">예시 넣기</button><button class="btn sm" id="ckClear">비우기</button></span></h3>
+      <textarea id="ckIn" class="mono" spellcheck="false" placeholder="작성한 기안문 본문을 붙여넣으세요.&#10;입력하는 즉시 오른쪽에 점검 결과가 나옵니다."></textarea>
+      <div class="ckleg"><span class="cat c-f">양식</span>항목 기호·들여쓰기·날짜·시간·금액·붙임·끝 <span class="cat c-t">용어</span>바꿔 쓸 공문서 용어 <span class="cat c-s">맞춤법</span>맞춤법·띄어쓰기</div>
+      <p class="note">맞춤법은 인터넷 없이 동작하도록 공문서에서 자주 틀리는 표현을 중심으로 점검합니다. 모든 오류를 찾아 주지는 않으니 중요한 문서는 맞춤법 검사기로 한 번 더 확인하세요.</p>
+    </div>
+    <div class="panel">
+      <h3>점검 결과 <span class="cksum" id="ckSum"></span></h3>
+      <div class="ckpaper" id="ckOut"></div>
+      <div class="bar" style="margin-top:10px"><button class="btn pri" id="ckCopy">고친 글 복사</button><button class="btn" id="ckApply">고친 글로 바꾸기</button></div>
+      <ol class="cklist" id="ckList"></ol>
+    </div>
+  </div>
+</section>
 <section class="page boxg" id="boxPage" hidden>
   <div><h3>보관함 <span class="hint" id="boxCount" style="font-weight:400;font-size:13px;color:var(--mut)"></span></h3><div class="cards" id="cards"></div></div>
   <div class="panel">
@@ -624,7 +663,8 @@ function showTab(t){
   S.tab=t;save();
   $$('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
   $('#editor').hidden=!(t==='gian'||t==='pum');$('#formGian').hidden=t!=='gian';$('#formPum').hidden=t!=='pum';
-  $('#boxPage').hidden=t!=='box';$('#helpPage').hidden=t!=='help';
+  $('#boxPage').hidden=t!=='box';$('#helpPage').hidden=t!=='help';$('#checkPage').hidden=t!=='check';
+  if(t==='check')runCheck();
   if(t==='box')drawBox();
   if(t==='gian'||t==='pum')render();
   try{history.replaceState(null,'','#'+t)}catch(e){}
@@ -696,6 +736,158 @@ async function doCopy(k){
 }
 document.addEventListener('click',async e=>{if(e.target.id==='specCopy'){const mv=doc.multiV,t=['품명\t규격\t수량\t단위\t단가\t금액'+(mv?'\t구입처':''),...doc.spec.map(x=>[x.name,x.spec,x.qty,x.unit,x.price,x.amt,...(mv?[x.v]:[])].join('\t'))].join('\n');toast(await copyText(t)?'명세 표를 복사했어요 (엑셀에 붙여넣기 가능)':'복사하지 못했어요')}});
 
+/* ---------- 문서점검: 공문서 양식·용어·맞춤법 점검 (오프라인 규칙 기반) ---------- */
+const CK_HG='가나다라마바사아자차카타파하';
+function ckMarker(t){let m;
+  if(m=t.match(/^(\d{1,2})\.(?!\d)( *)/))return{lv:1,idx:+m[1],raw:m[0],gap:m[2]};
+  if((m=t.match(/^([가-힣])\.( *)/))&&CK_HG.includes(m[1]))return{lv:2,idx:CK_HG.indexOf(m[1])+1,raw:m[0],gap:m[2]};
+  if(m=t.match(/^(\d{1,2})\)( *)/))return{lv:3,idx:+m[1],raw:m[0],gap:m[2]};
+  if((m=t.match(/^([가-힣])\)( *)/))&&CK_HG.includes(m[1]))return{lv:4,idx:CK_HG.indexOf(m[1])+1,raw:m[0],gap:m[2]};
+  if(m=t.match(/^\((\d{1,2})\)( *)/))return{lv:5,idx:+m[1],raw:m[0],gap:m[2]};
+  if((m=t.match(/^\(([가-힣])\)( *)/))&&CK_HG.includes(m[1]))return{lv:6,idx:CK_HG.indexOf(m[1])+1,raw:m[0],gap:m[2]};
+  if(m=t.match(/^([①-⑮])( *)/))return{lv:7,idx:m[1].charCodeAt(0)-0x2460+1,raw:m[0],gap:m[2]};
+  if(m=t.match(/^([㉮-㉻])( *)/))return{lv:8,idx:m[1].charCodeAt(0)-0x326E+1,raw:m[0],gap:m[2]};
+  return null}
+const CK_TERMS=[...POLISH.map(p=>[p[0],p[1],p[2]||p[0]]),
+  ['상기(?=\\s|와|의)','위','상기'],['하기와 같이','아래와 같이'],['하기 사항','아래 사항'],['송부','보냄'],['시달','알림'],['금번','이번'],['익월','다음 달'],
+  ['당해 연도','해당 연도'],['제반','모든'],['에 있어서','에서'],['을 요함','이 필요함'],['를 요함','가 필요함'],['실시하오니','하오니'],['실시하고자','하고자'],['만전을 기하','최선을 다하']];
+const CK_SPELL=[['되요','돼요'],['되서','돼서'],['됬','됐'],['할께','할게'],['몇일','며칠'],['금새','금세'],['왠만','웬만'],['웬지','왠지'],['역활','역할'],
+  ['일일히','일일이'],['틈틈히','틈틈이'],['깨끗히','깨끗이'],['곰곰히','곰곰이'],['꼼꼼이','꼼꼼히'],['솔직이','솔직히'],['오랫만','오랜만'],['희안','희한'],
+  ['설레임','설렘'],['들어나','드러나'],['내노라','내로라'],['읍니다','습니다'],['뵈요','봬요'],['않하','안 하'],['않되','안 되'],['어떻해','어떻게 해'],
+  ['카드 ?결재','카드결제','카드결재'],['대금 결재','대금 결제'],['결재 금액','결제 금액'],['결제(?=\\s*(라인|권자|를 받|를 올|받|올림|문서))','결재','결제(승인)'],
+  ['(^|\\s)년도','$1연도','년도'],['바램(?!프)','바람','바램'],
+  ['(할|될|볼|갈|올|줄|알|쓸|먹을|있을|없을|받을|드릴|하실|보낼|제출할|참여할|참석할)수(?=\\s*(있|없))','$1 수','~할수'],
+  ['(하는|되는|있는|없는|하던|할|된|될|본|볼)것','$1 것','~하는것'],['것같','것 같'],
+  ['(할|하는|될|볼|갈|올|있을|없을|필요할|제출할|신청할)때(?![가-힣])','$1 때','~할때'],
+  ['제 (\\d+)(?=\\s*(회|차|기|조|항|호|장|절))','제$1','제 1회'],
+  ['(사용|이용|발생|구입|도착|출발|접수|작성|확인|변경|위반|미제출|결석|지각|조퇴|외출|출장|이동|부재|응시|채점|배부|요청|문의)시(?=[\\s,.)]|$)','$1 시','~시'],['(\\d+) 학년도','$1학년도','2027 학년도']];
+function checkDoc(text){
+  const iss=[],add=(s,e,c,msg,fix)=>iss.push({s,e,c,msg,fix});
+  const lines=text.split('\n');let off=0;const L=[];
+  for(const ln of lines){L.push({t:ln,o:off});off+=ln.length+1}
+  // 1) 항목 기호 순서·띄어쓰기·들여쓰기
+  const cnt=Array(10).fill(0);let last=0;const tops=[];let inAtt=false;
+  for(const[i,l]of L.entries()){
+    const sp=l.t.match(/^[ 　]*/)[0],body=l.t.slice(sp.length);if(!body)continue;
+    if(/^붙임/.test(body)){inAtt=true;continue}
+    if(inAtt){ // 붙임 둘째 줄부터: ‘붙임␣␣’ 너비(6칸)에 맞춰 번호를 정렬
+      const am=body.match(/^\d+\.\s/);const have=sp.replace(/\u3000/g,'  ').length;
+      if(am&&have!==6)add(l.o,l.o+sp.length+(have?0:am[0].trimEnd().length),'f','붙임이 여러 개면 둘째 줄부터 첫 줄 번호(‘1.’) 아래에 맞춥니다(공백 6칸).','      '+(have?'':am[0].trimEnd()));
+      continue}
+    const mk=ckMarker(body);if(!mk)continue;
+    const ms=l.o+sp.length,me=ms+mk.raw.length;let lv=mk.lv;
+    const lbl=(v,n)=>LBL[v](n);
+    if(lv>last+1){const want=lbl(last+1,cnt[last+1]+1);
+      add(ms,ms+mk.raw.trimEnd().length,'f',`항목 기호 순서가 맞지 않습니다. ${last?`‘${lbl(last,cnt[last])}’ 다음 단계는`:'첫째 항목은'} ‘${want}’입니다. (1. → 가. → 1) → 가) → (1) → (가) → ① → ㉮)`,want);lv=last+1}
+    else if(mk.idx!==cnt[lv]+1){const want=lbl(lv,cnt[lv]+1);add(ms,ms+mk.raw.trimEnd().length,'f',`번호가 이어지지 않습니다. ‘${want}’가 와야 합니다.`,want)}
+    cnt[lv]++;for(let k=lv+1;k<10;k++)cnt[k]=0;
+    if(lv===1)tops.push({s:ms,e:me,raw:mk.raw});
+    const rest=body.slice(mk.raw.length);
+    if(rest&&mk.gap==='')add(ms,me,'f','항목 기호와 내용 사이는 한 칸 띄웁니다.',mk.raw+' ');
+    else if(mk.gap.length>1)add(ms,me,'f','항목 기호 뒤는 한 칸만 띄웁니다.',mk.raw.trimEnd()+' ');
+    const want=(lv-1)*2,have=sp.replace(/　/g,'  ').length;
+    if(have!==want)add(l.o,ms+(have?0:mk.raw.trimEnd().length),'f',`들여쓰기가 맞지 않습니다. 이 항목은 왼쪽에서 ${want?`${want}칸(상위 항목보다 2칸)`:'0칸(맨 앞)'}에서 시작합니다.`,' '.repeat(want)+(have?'':mk.raw.trimEnd()));
+    last=lv;
+  }
+  if(tops.length===1)add(tops[0].s,tops[0].e,'f','큰 항목이 하나뿐이면 ‘1.’을 붙이지 않고 바로 씁니다.','');
+  // 2) 줄 단위 규칙
+  for(const[i,l]of L.entries()){const t=l.t,o=l.o;let m;
+    // 붙임
+    if(m=t.match(/^( *)붙임( *)(:?)( *)/)){const s=o+m[1].length,e=o+m[0].length;
+      if(m[1])add(o,s,'f','‘붙임’은 왼쪽 끝에서 시작합니다.','');
+      if(m[3])add(s,e,'f','‘붙임’ 뒤에는 쌍점(:)을 쓰지 않고 두 칸 띄웁니다.','붙임  ');
+      else if((m[2]+m[4]).length!==2&&t.length>m[0].length)add(s,e,'f','‘붙임’ 뒤는 두 칸 띄웁니다.','붙임  ')}
+    // 쌍점: 앞은 붙이고 뒤는 한 칸
+    const re1=/(\S)( +):/g;while(m=re1.exec(t))add(o+m.index+1,o+m.index+1+m[2].length+1,'f','쌍점(:)은 앞말에 붙여 씁니다.',':');
+    const re2=/:(?=[^\s\d/])/g;while(m=re2.exec(t)){if(/https?$/.test(t.slice(0,m.index)))continue;add(o+m.index,o+m.index+1,'f','쌍점(:) 뒤는 한 칸 띄웁니다.',': ')}
+    // 띄어쓰기 두 번 (줄 앞, 붙임 뒤, 끝 앞은 제외)
+    const re3=/(\S)( {2,})(?=\S)/g;while(m=re3.exec(t)){const after=t.slice(m.index+1+m[2].length);
+      if(/^끝\.?\s*$/.test(after)&&m[2].length===2)continue;if(/^ *붙임$/.test(t.slice(0,m.index+1)))continue;if(/^ *붙임 +\d+\.$/.test(t.slice(0,m.index+1)))continue;
+      add(o+m.index+1,o+m.index+1+m[2].length,'s','띄어쓰기를 두 번 했습니다.',' ')}
+  }
+  // 3) 날짜·요일
+  let m;const reD=/(\d{4})\s*(년|[.\-/])\s*(\d{1,2})\s*(월|[.\-/])\s*(\d{1,2})\s*(일|\.(?!\d))?/g;
+  while(m=reD.exec(text)){const y=+m[1],mo=+m[3],d=+m[5],dt=new Date(y,mo-1,d);if(dt.getMonth()!==mo-1||mo<1||d<1)continue;
+    const want=`${y}. ${mo}. ${d}.`,got=m[0];
+    if(got!==want)add(m.index,m.index+got.length,'f',`날짜는 연·월·일 대신 마침표를 찍고, 앞자리 0 없이 ‘${want}’처럼 씁니다.`,want);
+    const w=text.slice(m.index+got.length).match(/^\s*\(([월화수목금토일])\)/);
+    if(w&&w[1]!==WD[dt.getDay()]){const ws=m.index+got.length+w[0].indexOf('(');add(ws,ws+3,'f',`요일이 틀렸습니다. ${want}은 ${WD[dt.getDay()]}요일입니다.`,`(${WD[dt.getDay()]})`)}}
+  // 4) 시간
+  const reAP=/(오전|오후)\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/g;
+  while(m=reAP.exec(text)){let h=+m[2];if(h>12)continue;if(m[1]==='오후'&&h<12)h+=12;if(m[1]==='오전'&&h===12)h=0;
+    const want=`${String(h).padStart(2,'0')}:${String(+(m[3]||0)).padStart(2,'0')}`;add(m.index,m.index+m[0].length,'f',`시간은 24시각제로 쌍점을 찍어 ‘${want}’처럼 씁니다.`,want)}
+  const reHM=/(^|[^\d오전후\s])(\s?)(\d{1,2})\s*시\s*(\d{1,2})\s*분/g;
+  while(m=reHM.exec(text)){if(/(오전|오후)\s*$/.test(text.slice(0,m.index+m[1].length+m[2].length)))continue;const s=m.index+m[1].length+m[2].length,h=+m[3];if(h>24)continue;
+    const want=`${String(h).padStart(2,'0')}:${m[4].padStart(2,'0')}`;add(s,m.index+m[0].length,'f',`시간은 쌍점을 찍어 ‘${want}’처럼 씁니다.`,want)}
+  const reH=/(^|[^\d:])(\d{1,2})시(?=\s*(까지|부터|[~∼]|\)|,|$|에\s))/gm;
+  while(m=reH.exec(text)){const s=m.index+m[1].length,h=+m[2];if(h>24)continue;if(/(오전|오후)\s*$/.test(text.slice(0,s)))continue;
+    const want=`${String(h).padStart(2,'0')}:00`;add(s,s+m[2].length+1,'f',`시간은 24시각제로 ‘${want}’처럼 씁니다.`,want)}
+  const reHS=/(\d{1,2}:\d{2})\s*시(?![간작])/g;while(m=reHS.exec(text))add(m.index,m.index+m[0].length,'f','쌍점으로 시간을 쓸 때는 ‘시’를 붙이지 않습니다.',m[1]);
+  // 5) 금액
+  const reW=/(^|[^\d,])(\d{4,})(\s?원)/g;while(m=reW.exec(text)){const s=m.index+m[1].length;add(s,s+m[2].length+m[3].length,'f','금액은 세 자리마다 쉼표를 찍습니다.',won(+m[2])+'원')}
+  const reG=/금 (\d)/g;while(m=reG.exec(text))add(m.index,m.index+2,'f','‘금’과 숫자는 붙여 씁니다(금113,560원).','금');
+  const reC=/(\d+)\s?천\s?원/g;while(m=reC.exec(text))add(m.index,m.index+m[0].length,'f','‘천 원’ 단위 대신 숫자로 씁니다.',won(+m[1]*1000)+'원');
+  // 6) 용어·맞춤법
+  // 뒤 문맥(앞보기)이 있는 규칙도 바르게 바꾸도록, 일치한 자리부터 끝까지에서 치환한 뒤 바뀐 부분만 잘라 냄
+  const repAt=(a,b,i,len)=>{const tail=text.slice(i),r=tail.replace(new RegExp('^(?:'+a+')'),b);return r.slice(0,r.length-(tail.length-len))};
+  for(const[a,b,lb]of CK_TERMS){const re=new RegExp(a,'g');while(m=re.exec(text)){if(!m[0])break;const fx=repAt(a,b,m.index,m[0].length);
+    add(m.index,m.index+m[0].length,'t',`‘${m[0]}’ 대신 ‘${fx}’로 씁니다.`,fx)}}
+  for(const[a,b,lb]of CK_SPELL){const re=new RegExp(a,'g');while(m=re.exec(text)){if(!m[0])break;const fx=repAt(a,b,m.index,m[0].length);if(fx===m[0])continue;
+    add(m.index,m.index+m[0].length,'s',`‘${m[0].trim()}’ → ‘${fx.trim()}’ (맞춤법·띄어쓰기)`,fx)}}
+  const reR=/([가-힣])(율|률)/g;while(m=reR.exec(text)){const k=m[1].charCodeAt(0)-0xAC00,j=k%28,want=(j===0||j===4)?'율':'률';
+    if(m[2]!==want)add(m.index+1,m.index+2,'s',`앞 글자에 받침이 ${j===0?'없으면':j===4?'ㄴ이면':'있으면'} ‘${want}’로 씁니다(비율, 참석률).`,want)}
+  // 7) 끝 표시
+  let li=L.length-1;while(li>=0&&!L[li].t.trim())li--;
+  if(li>=0){const l=L[li],mm=l.t.match(/( *)끝(\.?)\s*$/);
+    if(!mm){const e=l.o+l.t.trimEnd().length;add(e,e,'f','문서 끝에 ‘끝.’ 표시가 없습니다. 마지막 글자 뒤에 두 칸 띄우고 ‘끝.’을 씁니다.','  끝.')}
+    else{const s=l.o+l.t.length-mm[0].length,hasText=l.t.slice(0,l.t.length-mm[0].length).trim();
+      if(hasText&&mm[1].length!==2||!mm[2])add(s,s+mm[0].trimEnd().length,'f','‘끝’은 마지막 글자에서 두 칸 띄우고 마침표를 찍어 ‘␣␣끝.’으로 씁니다.',hasText?'  끝.':mm[1]+'끝.')}}
+  iss.sort((a,b)=>a.s-b.s||b.e-a.e);
+  // 겹치는 지적은 앞의 것만 표시·적용
+  let end=-1;for(const x of iss){x.skip=x.s<end||(x.s===end&&x.s===x.e&&false);if(!x.skip)end=Math.max(end,x.e===x.s?x.s+0.5:x.e)}
+  return iss;
+}
+let ckIss=[],ckText='';
+function ckFixed(){let t=ckText;const fx=ckIss.filter(x=>!x.skip&&x.fix!=null).sort((a,b)=>b.s-a.s);for(const x of fx)t=t.slice(0,x.s)+x.fix+t.slice(x.e);return t}
+function runCheck(){
+  ckText=($('#ckIn').value||'').replace(/\r/g,'');ckIss=ckText.trim()?checkDoc(ckText):[];
+  const out=$('#ckOut'),list=$('#ckList');
+  if(!ckText.trim()){out.innerHTML='<div class="ckok">왼쪽에 기안문을 붙여넣으세요.</div>';list.innerHTML='';$('#ckSum').innerHTML='';return}
+  let h='',p=0;const vis=ckIss.filter(x=>!x.skip);
+  vis.forEach(x=>{const i=ckIss.indexOf(x);h+=esc(ckText.slice(p,x.s));
+    h+=x.s===x.e?`<mark class="ins" id="ck${i}" data-i="${i}" title="${esc(x.msg)}">${esc(x.fix.trim()||'＋')}</mark>`:`<mark class="mk-${x.c}" id="ck${i}" data-i="${i}" title="${esc(x.msg)}">${esc(ckText.slice(x.s,x.e))}</mark>`;p=x.e});
+  h+=esc(ckText.slice(p));out.innerHTML=h;
+  const n={f:0,t:0,s:0};vis.forEach(x=>n[x.c]++);
+  $('#ckSum').innerHTML=vis.length?`<span class="cat c-f">양식 ${n.f}</span><span class="cat c-t">용어 ${n.t}</span><span class="cat c-s">맞춤법 ${n.s}</span>`:'<span style="color:#1a7f37;font-weight:700">고칠 곳을 찾지 못했습니다</span>';
+  const lineOf=s=>ckText.slice(0,s).split('\n').length;const CN={f:'양식',t:'용어',s:'맞춤법'};
+  list.innerHTML=vis.length?vis.map(x=>{const i=ckIss.indexOf(x),org=ckText.slice(x.s,x.e);
+    return `<li data-i="${i}"><span class="cat c-${x.c}">${CN[x.c]}</span><span class="ln">${lineOf(x.s)}행</span>${esc(x.msg)}${x.fix!=null?`<div class="fx">${org?`<del>${esc(org).replace(/ /g,'␣')}</del>`:''} → <ins>${esc(x.fix).replace(/ /g,'␣')||'(삭제)'}</ins></div>`:''}</li>`}).join('')
+    :'<li class="ckok" style="cursor:default">공문서 양식·용어·자주 틀리는 맞춤법 기준으로 고칠 곳이 없습니다.</li>';
+}
+const ckFocus=i=>{$$('#ckOut mark.on').forEach(m=>m.classList.remove('on'));const m=$('#ck'+i);if(m){m.classList.add('on');m.scrollIntoView({block:'center',behavior:'smooth'})}
+  const li=$(`#ckList li[data-i="${i}"]`);if(li)li.scrollIntoView({block:'nearest',behavior:'smooth'})};
+$('#ckList').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(li)ckFocus(li.dataset.i)});
+$('#ckOut').addEventListener('click',e=>{const m=e.target.closest('mark');if(m)ckFocus(m.dataset.i)});
+let ckT;$('#ckIn').addEventListener('input',()=>{S.check={text:$('#ckIn').value};save();clearTimeout(ckT);ckT=setTimeout(runCheck,250)});
+$('#ckIn').addEventListener('keydown',e=>{if(e.key!=='Tab')return;e.preventDefault();const ta=e.target,a=ta.selectionStart;ta.setRangeText('  ',a,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input'))});
+const CK_SAMPLE=`1. 관련 : 서울특별시중부교육지원청 중등교육지원과-12345(2026.12.01.)
+2. 2027학년도 학생 정보보호 교육을 하기와 같이 실시하오니 협조하여 주시기 바랍니다.
+가. 일시: 2027년 3월 18일(금) 오후 1시 50분∼14시 35분
+  나.장소 : 각 학급 교실
+  다. 대상: 전교생 312명(참석율 100%)
+  라. 내용
+    1) 개인정보 유출 예방과 비밀번호 관리 방법 안내
+    3) 방과후 SNS 사용시 주의할 점
+  마. 협조사항: 담임교사는 소감문을 금일 중 회수하여 제출할수 있도록 지도
+3. 강사비 200000원은 카드결재로 지급하고, 결제를 받은 후 집행함.
+
+붙임 : 교육 계획 1부. 끝`;
+$('#ckSample').onclick=()=>{$('#ckIn').value=CK_SAMPLE;$('#ckIn').dispatchEvent(new Event('input'))};
+$('#ckClear').onclick=()=>{$('#ckIn').value='';$('#ckIn').dispatchEvent(new Event('input'));$('#ckIn').focus()};
+$('#ckCopy').onclick=async()=>{if(!ckText.trim())return toast('먼저 기안문을 붙여넣으세요');toast(await copyText(ckFixed())?'고친 글을 복사했어요':'복사하지 못했어요')};
+$('#ckApply').onclick=()=>{if(!ckIss.some(x=>!x.skip&&x.fix!=null))return toast('바꿀 곳이 없어요');$('#ckIn').value=ckFixed();$('#ckIn').dispatchEvent(new Event('input'));toast('고친 글로 바꿨어요. 다시 점검합니다')};
+try{$('#ckIn').value=(S.check&&S.check.text)||''}catch(e){}
+
 /* ---------- 보관함 ---------- */
 const loadBox=()=>{try{return JSON.parse(localStorage.getItem(BOXKEY))||[]}catch(e){return[]}};
 const saveBox=b=>{try{localStorage.setItem(BOXKEY,JSON.stringify(b));return true}catch(e){return false}};
@@ -741,7 +933,7 @@ $('#resetBtn').onclick=e=>{const mode=S.tab==='pum'?'pum':'gian';
 $('#printBtn').onclick=()=>{try{window.print()}catch(e){toast('이 화면에서는 인쇄가 막혀 있어요')}};
 
 fill();
-const h=(location.hash||'').slice(1);showTab(['gian','pum','box','help'].includes(h)?h:(S.tab||'gian'));
+const h=(location.hash||'').slice(1);showTab(['check','gian','pum','box','help'].includes(h)?h:(S.tab||'gian'));
 
 /* 오프라인 설치(PWA): 직접 호스팅한 https 주소에서만 등록 */
 try{if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window.self&&!/claude\.ai|claudeusercontent/.test(location.host)){navigator.serviceWorker.register('sw.js').catch(()=>{})}}catch(e){}
