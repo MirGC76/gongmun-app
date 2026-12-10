@@ -841,6 +841,27 @@ function checkDoc(text){
       if(/^끝\.?\s*$/.test(after)&&m[2].length===2)continue;if(/^ *붙임$/.test(t.slice(0,m.index+1)))continue;if(/^ *붙임 +\d+\.$/.test(t.slice(0,m.index+1)))continue;
       add(o+m.index+1,o+m.index+1+m[2].length,'s','띄어쓰기를 두 번 했습니다.',' ')}
   }
+  // 2-0) 관련 문서: 1건이면 ‘1. 관련: ○○’, 2건 이상이면 ‘1. 관련’ 아래 가. 나.로 나열
+  {const ri=L.findIndex(l=>/^\s*(\d{1,2}\.\s*)?관련(\s*:|\s*$|\s)/.test(l.t));
+   if(ri>=0){const l=L[ri],m0=l.t.match(/^(\s*)((\d{1,2})\.\s*)?관련(\s*:?\s*)(.*)$/),ind=m0[1],head=l.o+m0[1].length+(m0[2]||'').length,kwEnd=head+2,rest=m0[5];
+     const REF=/[^,，;·]+?-\s*\d+\s*\(\s*\d{4}[^)]*\)(?:\s*[「“"'『][^」”"'』]*[」”"'』])?/g;
+     const refs=(rest.match(REF)||[]).map(x=>x.trim());
+     // 관련 아래 하위 줄(가. 나. 또는 기호 없이 들여쓴 줄)
+     const kids=[];for(let k=ri+1;k<L.length;k++){const t=L[k].t;if(!t.trim())break;const sp=t.match(/^ */)[0].length;
+       const mk=ckMarker(t.trim());if(sp<=ind.length&&!(mk&&mk.lv===2))break;if(mk&&mk.lv===1)break;kids.push({l:L[k],mk,body:t.trim().slice(mk?mk.raw.length:0)})}
+     const sub=(k)=>ind+'  '+LBL[2](k+1)+' ';
+     // 나누거나 합칠 때 날짜(2026. 3. 2.)와 ‘번호(날짜)’ 붙여쓰기도 함께 바로잡음
+     const norm=r=>r.replace(/-\s*(\d+)\s+\(/,'-$1(').replace(/(\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*[.일]?/g,(x,y,mo,d)=>`${+y}. ${+mo}. ${+d}.`);
+     if(refs.length>=2&&!kids.length){
+       add(kwEnd,l.o+l.t.length,'f',`관련 문서가 ${refs.length}건이면 한 줄에 나열하지 않고 ‘관련’ 아래에 가. 나.로 나누어 씁니다.`,'\n'+refs.map((r,k)=>sub(k)+norm(r)).join('\n'),head,l.o+l.t.length)}
+     else if(kids.length>=2&&/:/.test(m0[4])){
+       const cs=kwEnd,ce=kwEnd+m0[4].length;add(cs,ce,'f','관련 문서를 아래에 가. 나.로 나열할 때는 ‘관련’ 뒤에 쌍점(:)을 쓰지 않습니다.','',head,ce)}
+     else if(kids.length===1&&!rest.trim()){
+       const kd=kids[0],e=kd.l.o+kd.l.t.length;add(kwEnd,e,'f','관련 문서가 1건이면 아래로 나누지 않고 ‘관련: ○○’처럼 한 줄로 씁니다.',': '+norm(kd.body.trim()),head,e)}
+     // 문서번호 뒤 날짜 괄호는 붙여 씀: 교무부-123 (2026. 3. 2.) → 교무부-123(2026. 3. 2.)
+     const seg=[{o:l.o,t:l.t},...kids.map(k=>({o:k.l.o,t:k.l.t}))];
+     for(const g of seg){const re=/-\s*\d+(\s+)\(\s*\d{4}/g;let mm;while(mm=re.exec(g.t)){const s1=g.o+mm.index+mm[0].indexOf(mm[1]);add(s1,s1+mm[1].length,'f','문서번호와 날짜 괄호는 붙여 씁니다(교무부-123(2026. 3. 2.)).','')}}
+   }}
   // 2-1) 붙임 파일명: 부수, 확장자, 번호
   {let ai=L.findIndex(l=>/^\s*(붙임|첨부)/.test(l.t));
    if(ai>=0){
