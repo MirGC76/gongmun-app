@@ -763,7 +763,7 @@ const CK_SPELL=[['되요','돼요'],['되서','돼서'],['됬','됐'],['할께',
   ['제 (\\d+)(?=\\s*(회|차|기|조|항|호|장|절))','제$1','제 1회'],
   ['(사용|이용|발생|구입|도착|출발|접수|작성|확인|변경|위반|미제출|결석|지각|조퇴|외출|출장|이동|부재|응시|채점|배부|요청|문의)시(?=[\\s,.)]|$)','$1 시','~시'],['(\\d+) 학년도','$1학년도','2027 학년도']];
 function checkDoc(text){
-  const iss=[],add=(s,e,c,msg,fix)=>iss.push({s,e,c,msg,fix});
+  const iss=[],add=(s,e,c,msg,fix,ds,de)=>iss.push({s,e,c,msg,fix,ds:ds??s,de:de??e});
   const lines=text.split('\n');let off=0;const L=[];
   for(const ln of lines){L.push({t:ln,o:off});off+=ln.length+1}
   // 1) 항목 기호 순서·띄어쓰기·들여쓰기
@@ -819,14 +819,14 @@ function checkDoc(text){
        const endm=body.match(/\s*끝\.?\s*$/);const cEnd=body.length-(endm?endm[0].length:0);
        items.push({l,st,nm,content:body.slice(nm?nm[0].length:0,cEnd),cs:st+(nm?nm[0].length:0)});}
      items.forEach((it,k)=>{
-       if(items.length>1&&!it.nm)add(it.st,it.st,'f','붙임이 여러 개면 문서마다 번호(1. 2. …)를 붙입니다.',`${k+1}. `);
+       if(items.length>1&&!it.nm){const w=(it.content.match(/^\S+/)||[''])[0];if(w){const ls=k?it.l.o:it.st;add(ls,it.st,'f','붙임이 여러 개면 문서마다 번호(1. 2. …)를 붙이고, 둘째 줄부터 첫 줄 번호 아래에 맞춥니다.',(k?'      ':'')+`${k+1}. `,it.st,it.st+w.length)}}
        else if(items.length>1&&+it.nm[1]!==k+1)add(it.st,it.st+it.nm[1].length+1,'f',`붙임 번호가 이어지지 않습니다. ‘${k+1}.’이어야 합니다.`,`${k+1}.`);
        if(items.length===1&&it.nm)add(it.st,it.st+it.nm[0].length,'f','붙임이 하나면 번호를 붙이지 않습니다.','');
        const c=it.content,cs=it.cs;if(!c.trim())return;
        let m2;const reX=/\.(hwpx|hwp|pdf|xlsx|xls|docx|doc|pptx|ppt|zip|jpe?g|png|txt)(?=\s|$)/gi;
        while(m2=reX.exec(c))add(cs+m2.index,cs+m2.index+m2[0].length,'f','붙임 문서 이름에는 파일 확장자(.hwp, .pdf 등)를 쓰지 않습니다.','');
        const q=c.match(/(\s*)((?:각\s?)?\d+)(\s*)(부|매|권|식|건|장|개)(\.?)\s*$/);
-       if(!q){const e=cs+c.trimEnd().length;add(e,e,'f','붙임 문서 이름 뒤에 부수를 씁니다(예: ○○ 계획서 1부.).',' 1부.')}
+       if(!q){const ct=c.trimEnd(),lw=ct.match(/\S+$/)[0],ce=cs+ct.length,dot=ct.endsWith('.');add(dot?ce-1:ce,ce,'f','붙임 문서 이름 뒤에 부수를 씁니다(예: ○○ 계획서 1부.).',' 1부.',ce-lw.length,ce)}
        else{const qs=cs+q.index;
          if(q[1].length!==1)add(qs,qs+q[1].length+(q[1].length?0:q[2].length),'f','문서 이름과 부수 사이는 한 칸 띄웁니다.',q[1].length?' ':' '+q[2]);
          if(q[3])add(qs+q[1].length+q[2].length,qs+q[1].length+q[2].length+q[3].length,'f','숫자와 단위(부)는 붙여 씁니다(1부).','');
@@ -867,29 +867,33 @@ function checkDoc(text){
   // 7) 끝 표시
   let li=L.length-1;while(li>=0&&!L[li].t.trim())li--;
   if(li>=0){const l=L[li],mm=l.t.match(/( *)끝(\.?)\s*$/);
-    if(!mm){const e=l.o+l.t.trimEnd().length;add(e,e,'f','문서 끝에 ‘끝.’ 표시가 없습니다. 마지막 글자 뒤에 두 칸 띄우고 ‘끝.’을 씁니다.','  끝.')}
+    if(!mm){const tt=l.t.trimEnd(),lw=tt.match(/\S+$/)[0],e=l.o+tt.length;add(e,e,'f','문서 끝에 ‘끝.’ 표시가 없습니다. 마지막 글자 뒤에 두 칸 띄우고 ‘끝.’을 씁니다.','  끝.',e-lw.length,e);iss[iss.length-1].tail=true}
     else{const s=l.o+l.t.length-mm[0].length,hasText=l.t.slice(0,l.t.length-mm[0].length).trim();
       if(hasText&&mm[1].length!==2||!mm[2])add(s,s+mm[0].trimEnd().length,'f','‘끝’은 마지막 글자에서 두 칸 띄우고 마침표를 찍어 ‘␣␣끝.’으로 씁니다.',hasText?'  끝.':mm[1]+'끝.')}}
   iss.sort((a,b)=>a.s-b.s||b.e-a.e);
   // 겹치는 지적은 앞의 것만 표시·적용
-  let end=-1;for(const x of iss){x.skip=x.s<end||(x.s===end&&x.s===x.e&&false);if(!x.skip)end=Math.max(end,x.e===x.s?x.s+0.5:x.e)}
+  let end=-1;for(const x of iss){x.skip=x.s<end;if(!x.skip)end=Math.max(end,x.e)}
   return iss;
 }
 let ckIss=[],ckText='';
-function ckFixed(){let t=ckText;const fx=ckIss.filter(x=>!x.skip&&x.fix!=null).sort((a,b)=>b.s-a.s);for(const x of fx)t=t.slice(0,x.s)+x.fix+t.slice(x.e);return t}
+function ckFixed(){let t=ckText;const fx=ckIss.filter(x=>!x.skip&&x.fix!=null).sort((a,b)=>b.s-a.s||(b.tail?1:0)-(a.tail?1:0));for(const x of fx)t=t.slice(0,x.s)+x.fix+t.slice(x.e);return t}
 function runCheck(){
   ckText=($('#ckIn').value||'').replace(/\r/g,'');ckIss=ckText.trim()?checkDoc(ckText):[];
   const out=$('#ckOut'),list=$('#ckList');
   if(!ckText.trim()){out.innerHTML='<div class="ckok">왼쪽에 기안문을 붙여넣으세요.</div>';list.innerHTML='';$('#ckSum').innerHTML='';return}
-  let h='',p=0;const vis=ckIss.filter(x=>!x.skip);
-  vis.forEach(x=>{const i=ckIss.indexOf(x);h+=esc(ckText.slice(p,x.s));
-    h+=x.s===x.e?`<mark class="ins" id="ck${i}" data-i="${i}" title="${esc(x.msg)}">${esc(x.fix.trim()||'＋')}</mark>`:`<mark class="mk-${x.c}" id="ck${i}" data-i="${i}" title="${esc(x.msg)}">${esc(ckText.slice(x.s,x.e))}</mark>`;p=x.e});
+  // 형광펜 표시: 표시 범위가 겹치면 앞의 것만 칠함(목록에는 모두 나옴)
+  const vis=ckIss.filter(x=>!x.skip||x.fix==null);
+  const dsorted=[...vis].sort((a,b)=>a.ds-b.ds||b.de-a.de);let h='',p=0;
+  for(const x of dsorted){if(x.ds<p||x.de<=x.ds){x.nomark=true;continue}x.nomark=false;const i=ckIss.indexOf(x);
+    h+=esc(ckText.slice(p,x.ds))+`<mark class="mk-${x.c}" id="ck${i}" data-i="${i}" title="${esc(x.msg)}">${esc(ckText.slice(x.ds,x.de))}</mark>`;p=x.de}
   h+=esc(ckText.slice(p));out.innerHTML=h;
   const n={f:0,t:0,s:0};vis.forEach(x=>n[x.c]++);
   $('#ckSum').innerHTML=vis.length?`<span class="cat c-f">양식 ${n.f}</span><span class="cat c-t">용어 ${n.t}</span><span class="cat c-s">맞춤법 ${n.s}</span>`:'<span style="color:#1a7f37;font-weight:700">고칠 곳을 찾지 못했습니다</span>';
   const lineOf=s=>ckText.slice(0,s).split('\n').length;const CN={f:'양식',t:'용어',s:'맞춤법'};
-  list.innerHTML=vis.length?vis.map(x=>{const i=ckIss.indexOf(x),org=ckText.slice(x.s,x.e);
-    return `<li data-i="${i}"><span class="cat c-${x.c}">${CN[x.c]}</span><span class="ln">${lineOf(x.s)}행</span>${esc(x.msg)}${x.fix!=null?`<div class="fx">${org?`<del>${esc(org).replace(/ /g,'␣')}</del>`:''} → <ins>${esc(x.fix).replace(/ /g,'␣')||'(삭제)'}</ins></div>`:''}</li>`}).join('')
+  // 목록: 표시 범위 글자 → 그 안에 고침을 반영한 모습
+  const show=t=>esc(t).replace(/ /g,'␣').replace(/\n/g,'↵');
+  list.innerHTML=vis.length?[...vis].sort((a,b)=>a.ds-b.ds).map(x=>{const i=ckIss.indexOf(x),a=Math.min(x.ds,x.s),b=Math.max(x.de,x.e),org=ckText.slice(a,b),neu=x.fix==null?null:ckText.slice(a,x.s)+x.fix+ckText.slice(x.e,b);
+    return `<li data-i="${i}"><span class="cat c-${x.c}">${CN[x.c]}</span><span class="ln">${lineOf(x.ds)}행</span>${esc(x.msg)}${neu!=null?`<div class="fx">${org?`<del>${show(org)}</del>`:''} → <ins>${show(neu)||'(삭제)'}</ins></div>`:''}</li>`}).join('')
     :'<li class="ckok" style="cursor:default">공문서 양식·용어·자주 틀리는 맞춤법 기준으로 고칠 곳이 없습니다.</li>';
 }
 const ckFocus=i=>{$$('#ckOut mark.on').forEach(m=>m.classList.remove('on'));const m=$('#ck'+i);if(m){m.classList.add('on');m.scrollIntoView({block:'center',behavior:'smooth'})}
