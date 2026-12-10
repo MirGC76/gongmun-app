@@ -475,7 +475,7 @@ function layout(nodes){
     if(n.note){lines.push({ind:Math.max(0,(last-1)*2+(tops<=1?0:0)),lb:'',tx:n.text});continue}
     let lv=n.lv; if(lv>last+1)lv=last+1;
     cnt[lv]++;for(let k=lv+1;k<10;k++)cnt[k]=0;
-    const noTop=lv===1&&tops<=1&&!hasPlain;
+    const noTop=lv===1&&tops<=1; // 작성법: 항목이 하나뿐이면 번호를 붙이지 않음
     lines.push({ind:(lv-1)*2,lb:noTop?'':LBL[lv](cnt[lv]),tx:n.text});last=lv;
   }
   return lines;
@@ -528,7 +528,8 @@ function build(){
       const gs=new Map();it.forEach(x=>{if(!gs.has(x.v))gs.set(x.v,[]);gs.get(x.v).push(x)});
       multiV=gs.size>1;
       // 산출내역: 품목 5개 이하는 계산식을 하위 항목으로, 6개 이상은 명세서 참조
-      const calc=(a,lv)=>!a.length?[]:a.length<=5?[{lv,text:'산출내역'},...a.map(x=>({lv:lv+1,text:`${x.name.trim()}${x.spec?'('+x.spec.trim()+')':''}: ${won(x.price)}원 × ${x.qty}${x.unit||''} = ${won(x.amt)}원`}))]
+      const cl=x=>`${x.name.trim()}${x.spec?'('+x.spec.trim()+')':''}: ${won(x.price)}원 × ${x.qty}${x.unit||''} = ${won(x.amt)}원`;
+      const calc=(a,lv)=>!a.length?[]:a.length===1?[{lv,text:'산출내역: '+cl(a[0])}]:a.length<=5?[{lv,text:'산출내역'},...a.map(x=>({lv:lv+1,text:`${x.name.trim()}${x.spec?'('+x.spec.trim()+')':''}: ${won(x.price)}원 × ${x.qty}${x.unit||''} = ${won(x.amt)}원`}))]
         :[{lv,text:`산출내역: ${a[0].name.trim()} 외 ${a.length-1}건(품의 명세서 참조)`}];
       if(multiV){
         // 구입처가 여러 곳: 구입처마다 구입 내역·소요예산·산출내역을 다음 단계 번호로
@@ -552,7 +553,7 @@ function build(){
       if(D.allowNote)tail.push({ind:0,lb:'',tx:'※ 사업 완료에 따른 지급조서 별첨'});
     }else if(D.kind==='meet'){
       const n=(D.meetName||p||'협의회').trim();total=(+D.count||0)*(+D.unit||0);
-      intro=`${josa(n,'을','를')} 아래와 같이 실시하고자 합니다.`;
+      intro=`${josa(n,'을','를')} 아래와 같이 개최하고자 합니다.`;
       const ag=String(D.agenda||'').split('\n').map(s=>s.replace(/^\s*(?:[-·•]+|\d+[.)]|[가-하][.)])\s*/,'').trim()).filter(Boolean);
       kids=[{lv:2,text:'일시: '+(D.when||'')},{lv:2,text:'장소: '+(D.place||'')}];
       if(ag.length===1)kids.push({lv:2,text:'협의사항: '+ag[0]});else if(ag.length){kids.push({lv:2,text:'협의사항'});ag.forEach(a=>kids.push({lv:3,text:a}))}
@@ -767,7 +768,7 @@ function checkDoc(text){
   const lines=text.split('\n');let off=0;const L=[];
   for(const ln of lines){L.push({t:ln,o:off});off+=ln.length+1}
   // 1) 항목 기호 순서·띄어쓰기·들여쓰기
-  const cnt=Array(10).fill(0);let last=0;const tops=[];let inAtt=false;
+  const cnt=Array(10).fill(0);let last=0;const tops=[];let inAtt=false;const groups=new Map(),parentOf=Array(10).fill('root');let uid=0,plainLead=false;
   for(const[i,l]of L.entries()){
     const sp=l.t.match(/^[ 　]*/)[0],body=l.t.slice(sp.length);if(!body)continue;
     if(/^붙임/.test(body)){inAtt=true;continue}
@@ -775,7 +776,8 @@ function checkDoc(text){
       const am=body.match(/^\d+\.\s/);const have=sp.replace(/\u3000/g,'  ').length;
       if(am&&have!==6)add(l.o,l.o+sp.length+(have?0:am[0].trimEnd().length),'f','붙임이 여러 개면 둘째 줄부터 첫 줄 번호(‘1.’) 아래에 맞춥니다(공백 6칸).','      '+(have?'':am[0].trimEnd()));
       continue}
-    const mk=ckMarker(body);if(!mk)continue;
+    const mk=ckMarker(body);if(!mk){if(last===0)plainLead=true;continue}
+    if(mk.lv===2&&last===0&&plainLead){last=1;cnt[1]=1;parentOf[1]='lead'}
     const ms=l.o+sp.length,me=ms+mk.raw.length;let lv=mk.lv;
     const lbl=(v,n)=>LBL[v](n);
     if(lv>last+1){const want=lbl(last+1,cnt[last+1]+1);
@@ -783,6 +785,8 @@ function checkDoc(text){
     else if(mk.idx!==cnt[lv]+1){const want=lbl(lv,cnt[lv]+1);add(ms,ms+mk.raw.trimEnd().length,'f',`번호가 이어지지 않습니다. ‘${want}’가 와야 합니다.`,want)}
     cnt[lv]++;for(let k=lv+1;k<10;k++)cnt[k]=0;
     if(lv===1)tops.push({s:ms,e:me,raw:mk.raw});
+    // 같은 상위 항목 아래 같은 단계끼리 묶어, 하나뿐인 하위 항목을 찾음
+    {const key=lv+'|'+(lv>1?parentOf[lv-1]:'root');if(!groups.has(key))groups.set(key,[]);groups.get(key).push({s:ms,e:me,raw:mk.raw,lv,idx:cnt[lv]});parentOf[lv]='i'+(uid++)}
     const rest=body.slice(mk.raw.length);
     if(rest&&mk.gap==='')add(ms,me,'f','항목 기호와 내용 사이는 한 칸 띄웁니다.',mk.raw+' ');
     else if(mk.gap.length>1)add(ms,me,'f','항목 기호 뒤는 한 칸만 띄웁니다.',mk.raw.trimEnd()+' ');
@@ -790,7 +794,9 @@ function checkDoc(text){
     if(have!==want)add(l.o,ms+(have?0:mk.raw.trimEnd().length),'f',`들여쓰기가 맞지 않습니다. 이 항목은 왼쪽에서 ${want?`${want}칸(상위 항목보다 2칸)`:'0칸(맨 앞)'}에서 시작합니다.`,' '.repeat(want)+(have?'':mk.raw.trimEnd()));
     last=lv;
   }
-  if(tops.length===1)add(tops[0].s,tops[0].e,'f','큰 항목이 하나뿐이면 ‘1.’을 붙이지 않고 바로 씁니다.','');
+  for(const[key,g]of groups){if(g.length!==1)continue;const it=g[0],lb=it.raw.trim();
+    if(it.lv===1)add(it.s,it.e,'f','큰 항목이 하나뿐이면 ‘1.’을 붙이지 않고 바로 씁니다.','');
+    else add(it.s,it.e,'f',`하위 항목이 하나뿐이면 ‘${lb}’처럼 항목 기호를 붙이지 않습니다. 기호를 빼고 쓰거나 상위 항목에 이어 씁니다.`,'')}
   // 2) 줄 단위 규칙
   for(const[i,l]of L.entries()){const t=l.t,o=l.o;let m;
     // 붙임
@@ -851,10 +857,36 @@ function checkDoc(text){
   while(m=reH.exec(text)){const s=m.index+m[1].length,h=+m[2];if(h>24)continue;if(/(오전|오후)\s*$/.test(text.slice(0,s)))continue;
     const want=`${String(h).padStart(2,'0')}:00`;add(s,s+m[2].length+1,'f',`시간은 24시각제로 ‘${want}’처럼 씁니다.`,want)}
   const reHS=/(\d{1,2}:\d{2})\s*시(?![간작])/g;while(m=reHS.exec(text))add(m.index,m.index+m[0].length,'f','쌍점으로 시간을 쓸 때는 ‘시’를 붙이지 않습니다.',m[1]);
-  // 5) 금액
-  const reW=/(^|[^\d,])(\d{4,})(\s?원)/g;while(m=reW.exec(text)){const s=m.index+m[1].length;add(s,s+m[2].length+m[3].length,'f','금액은 세 자리마다 쉼표를 찍습니다.',won(+m[2])+'원')}
-  const reG=/금 (\d)/g;while(m=reG.exec(text))add(m.index,m.index+2,'f','‘금’과 숫자는 붙여 씁니다(금113,560원).','금');
-  const reC=/(\d+)\s?천\s?원/g;while(m=reC.exec(text))add(m.index,m.index+m[0].length,'f','‘천 원’ 단위 대신 숫자로 씁니다.',won(+m[1]*1000)+'원');
+  // 5) 금액: 숫자는 세 자리마다 쉼표, ‘금’은 붙여 쓰고, ‘금○원’에는 괄호 안에 한글 병기(금113,560원(금일십일만삼천오백육십원))
+  const reMan=/(\d+)\s?만\s?(?:(\d+)\s?천\s?)?원/g;
+  while(m=reMan.exec(text)){const n=(+m[1])*10000+(+(m[2]||0))*1000;add(m.index,m.index+m[0].length,'f','금액은 ‘만 원·천 원’ 단위 대신 아라비아 숫자로 씁니다.',won(n)+'원')}
+  const reC=/(?<!만\s?)(\d+)\s?천\s?원/g;while(m=reC.exec(text))add(m.index,m.index+m[0].length,'f','금액은 ‘천 원’ 단위 대신 아라비아 숫자로 씁니다.',won(+m[1]*1000)+'원');
+  const LABEL=/(소요\s?예산|예산액|총액|합계|금액|지급액|사업비|집행액|계약금액|구입\s?금액)\s*:\s*$/;
+  const reM=/(금\s*|₩\s*)?(\d[\d,]*)(\s*)(원정|원)(\s*\(\s*(금\s*)?([가-힣]+?)\s*(원정|원)?\s*\))?/g;
+  while(m=reM.exec(text)){
+    const s0=m.index;if(s0>0&&/[\d,.]/.test(text[s0-1]))continue;
+    const digits=m[2],n=+digits.replace(/,/g,'');if(!n)continue;
+    const lineStart=text.lastIndexOf('\n',s0-1)+1,before=text.slice(lineStart,s0);
+    const geum=!!m[1]||LABEL.test(before),han=hanMoney(n),hanOk=[han,han.replace(/일(?=[십백천])/g,'')];
+    const want=(geum?'금':'')+won(n)+'원'+(geum||m[5]?`(금${han}원)`:'');
+    const why=[];
+    if(digits.replace(/,/g,'').length>3&&digits!==won(n))why.push('숫자는 세 자리마다 쉼표를 찍습니다');
+    else if(digits.includes(',')&&digits!==won(n))why.push('쉼표 위치가 맞지 않습니다');
+    if(m[1]&&m[1]!=='금')why.push(m[1].trim()==='₩'?'‘₩’ 대신 ‘금○원’으로 씁니다':'‘금’과 숫자는 붙여 씁니다');
+    if(m[3])why.push('숫자와 ‘원’은 붙여 씁니다');
+    if(m[4]==='원정')why.push('‘원정’ 대신 ‘원’으로 씁니다');
+    if(!m[1]&&geum)why.push('금액 앞에 ‘금’을 붙입니다');
+    if(geum&&!m[5])why.push('금액 뒤 괄호 안에 한글로 함께 적습니다');
+    if(m[5]){const h=m[7];if(!hanOk.includes(h))why.push(`괄호 안 한글 금액이 숫자와 다릅니다(${won(n)}원 = 금${han}원)`);else if(!m[6]||m[8]!=='원'||/\s/.test(m[5].slice(1,-1)))why.push('한글 금액은 ‘(금○○원)’ 형식으로 씁니다')}
+    if(why.length){
+      // 한글 병기를 이미 바르게(일 생략 형태 포함) 썼으면 그 형태를 그대로 둠
+      let fix=want;if(m[5]&&hanOk.includes(m[7])&&geum)fix=fix.replace(`(금${han}원)`,`(금${m[7]}원)`);
+      if(m[0]!==fix)add(s0,s0+m[0].length,'f',why.join('. ')+'. (예: 금113,560원(금일십일만삼천오백육십원))',fix)}
+  }
+  // 산출식 계산 확인: 27,500원 × 5박스 = 137,500원
+  const reX=/((?:\d[\d,]*\s*(?:원|[가-힣]{1,3})?\s*[×xX*]\s*)+\d[\d,]*\s*[가-힣]{0,3})\s*=\s*(금)?(\d[\d,]*)원/g;
+  while(m=reX.exec(text)){const nums=(m[1].match(/\d[\d,]*/g)||[]).map(x=>+x.replace(/,/g,''));const prod=nums.reduce((a,b)=>a*b,1),got=+m[3].replace(/,/g,'');
+    if(prod!==got){const rs=m.index+m[0].length-m[3].length-1-(0);add(m.index+m[0].lastIndexOf(m[3]),m.index+m[0].length,'f',`계산이 맞지 않습니다. ${nums.map(won).join(' × ')} = ${won(prod)}입니다.`,won(prod)+'원')}}
   // 6) 용어·맞춤법
   // 뒤 문맥(앞보기)이 있는 규칙도 바르게 바꾸도록, 일치한 자리부터 끝까지에서 치환한 뒤 바뀐 부분만 잘라 냄
   const repAt=(a,b,i,len)=>{const tail=text.slice(i),r=tail.replace(new RegExp('^(?:'+a+')'),b);return r.slice(0,r.length-(tail.length-len))};
