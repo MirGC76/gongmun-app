@@ -639,8 +639,9 @@ function render(){
   if(doc.log.size){m.hidden=false;m.innerHTML=`<b>자동으로 고친 표현 ${[...doc.log.values()].reduce((a,b)=>a+b,0)}건</b><ul>${[...doc.log].map(([k,v])=>`<li>${esc(k)}${v>1?` (${v}회)`:''}</li>`).join('')}</ul>`}else m.hidden=true;
   const sb=$('#specBox');
   if(!isG&&S.pum.kind==='goods'&&doc.spec?.length){sb.hidden=false;
-    sb.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:inherit">품의 명세 (에듀파인 품목 입력용)</b><button class="btn sm" id="specCopy">명세 표 복사</button></div>
-    <div class="scroll"><table class="spec"><thead><tr><th>품명</th><th>규격</th><th>수량</th><th>단위</th><th>단가</th><th>금액</th>${doc.multiV?'<th>구입처</th>':''}</tr></thead><tbody>${doc.spec.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.spec)}</td><td class="n">${esc(x.qty)}</td><td>${esc(x.unit)}</td><td class="n">${won(x.price)}</td><td class="n">${won(x.amt)}</td>${doc.multiV?`<td>${esc(x.v)}</td>`:''}</tr>`).join('')}<tr><th colspan="5">합계</th><td class="n"><b>${won(doc.total)}</b></td>${doc.multiV?'<td></td>':''}</tr></tbody></table></div>`;
+    sb.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:inherit">품의 명세 (에듀파인 품목 업로드용)</b><span style="display:flex;gap:6px"><button class="btn sm" id="specCopy">명세 표 복사</button><button class="btn sm pri" id="specXlsx">엑셀로 저장</button></span></div>
+    <div class="scroll"><table class="spec"><thead><tr>${SPEC_HEAD.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${specRows().map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="n">${won(r[3])}</td><td class="n">${won(r[4])}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note" style="margin:6px 0 0">합계 ${won(doc.total)}원 · ${doc.spec.length}개 품목${doc.multiV?' · 구입처가 여러 곳이면 구입처별로 품의를 나누어 올릴 때 행을 골라 쓰세요':''}</p>`;
   }else sb.hidden=true;
   if(!isG){$('#pumTotal').textContent=won(doc.total||0)+'원';$('#pumHan').textContent=doc.total?`금${hanMoney(doc.total)}원`:''}
 }
@@ -740,7 +741,50 @@ async function doCopy(k){
   else ok=await copyRich(bodyHTML(),text);
   toast(ok?({title:'제목을 복사했어요',text:'본문 텍스트를 복사했어요',body:'본문을 굴림체 12pt 서식으로 복사했어요'})[k]:'복사하지 못했어요. 미리보기를 직접 선택해 복사하세요');
 }
-document.addEventListener('click',async e=>{if(e.target.id==='specCopy'){const mv=doc.multiV,t=['품명\t규격\t수량\t단위\t단가\t금액'+(mv?'\t구입처':''),...doc.spec.map(x=>[x.name,x.spec,x.qty,x.unit,x.price,x.amt,...(mv?[x.v]:[])].join('\t'))].join('\n');toast(await copyText(t)?'명세 표를 복사했어요 (엑셀에 붙여넣기 가능)':'복사하지 못했어요')}});
+// 품의 명세: 에듀파인 품목 업로드 양식 순서(내용, 규격, 단위, 수량, 예상단가)
+const SPEC_HEAD=['내용','규격','단위','수량','예상단가'];
+const specRows=()=>(doc&&doc.spec||[]).map(x=>[x.name.trim(),(x.spec||'').trim(),(x.unit||'').trim(),+x.qty||0,+x.price||0]);
+document.addEventListener('click',async e=>{
+  if(e.target.id==='specCopy'){const t=[SPEC_HEAD.join('\t'),...specRows().map(r=>r.join('\t'))].join('\n');toast(await copyText(t)?'명세 표를 복사했어요 (엑셀에 붙여넣기 가능)':'복사하지 못했어요')}
+  if(e.target.id==='specXlsx'){const rows=specRows();if(!rows.length)return toast('품목을 먼저 입력하세요');
+    const blob=makeXlsx(SPEC_HEAD,rows,'품의명세');
+    const d=new Date(),ymd=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+    const base=(S.pum.title||'').trim().replace(/[\\/:*?"<>|&#'%]/g,'').replace(/\s+/g,' ').slice(0,40);
+    const name=`품의명세${base?' '+base:''} ${ymd}.xlsx`;
+    try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('엑셀 파일을 내려받아요: '+name)}
+    catch(err){toast('이 화면에서는 내려받기가 막혀 있어요. 앱 주소에서 열어 쓰세요')}}
+});
+/* 외부 라이브러리 없이 .xlsx 만들기 (오프라인용): 무압축 ZIP + SpreadsheetML */
+function makeXlsx(head,rows,sheet){
+  const X=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'');
+  const col=n=>String.fromCharCode(65+n);
+  const cell=(v,r,c,st)=>typeof v==='number'?`<c r="${col(c)}${r}"${st?` s="${st}"`:''}><v>${v}</v></c>`:`<c r="${col(c)}${r}" t="inlineStr"${st?` s="${st}"`:''}><is><t xml:space="preserve">${X(v)}</t></is></c>`;
+  const all=[head,...rows];
+  const sheetXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="30" customWidth="1"/><col min="2" max="2" width="22" customWidth="1"/><col min="3" max="3" width="8" customWidth="1"/><col min="4" max="4" width="8" customWidth="1"/><col min="5" max="5" width="14" customWidth="1"/></cols><sheetData>`+
+    all.map((r,i)=>`<row r="${i+1}">`+r.map((v,c)=>cell(v,i+1,c,i===0?1:(typeof v==='number'&&c===4?2:0))).join('')+'</row>').join('')+`</sheetData></worksheet>`;
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="0"/><fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const files={
+    '[Content_Types].xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+    '_rels/.rels':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${X(sheet)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    'xl/worksheets/sheet1.xml':sheetXml,'xl/styles.xml':styles};
+  return zipStore(Object.entries(files).map(([n,t])=>({name:n,data:new TextEncoder().encode(t)})),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+function zipStore(files,type){
+  const T=zipStore.T||(zipStore.T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})());
+  const crc=d=>{let c=0xFFFFFFFF;for(let i=0;i<d.length;i++)c=T[(c^d[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+  const d=new Date(),dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xFFFF,dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xFFFF;
+  const parts=[],cen=[];let off=0;
+  for(const f of files){const nm=new TextEncoder().encode(f.name),c=crc(f.data),n=f.data.length;
+    const h=new DataView(new ArrayBuffer(30));[[0,0x04034b50,4],[4,20,2],[6,0x0800,2],[8,0,2],[10,dt,2],[12,dd,2],[14,c,4],[18,n,4],[22,n,4],[26,nm.length,2],[28,0,2]].forEach(([o,v,z])=>z===4?h.setUint32(o,v,true):h.setUint16(o,v,true));
+    parts.push(new Uint8Array(h.buffer),nm,f.data);
+    const ch=new DataView(new ArrayBuffer(46));[[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x0800,2],[10,0,2],[12,dt,2],[14,dd,2],[16,c,4],[20,n,4],[24,n,4],[28,nm.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]].forEach(([o,v,z])=>z===4?ch.setUint32(o,v,true):ch.setUint16(o,v,true));
+    cen.push(new Uint8Array(ch.buffer),nm);off+=30+nm.length+n}
+  const cs=cen.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));
+  [[0,0x06054b50,4],[4,0,2],[6,0,2],[8,files.length,2],[10,files.length,2],[12,cs,4],[16,off,4],[20,0,2]].forEach(([o,v,z])=>z===4?e.setUint32(o,v,true):e.setUint16(o,v,true));
+  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type});
+}
 
 /* ---------- 문서점검: 공문서 양식·용어·맞춤법 점검 (오프라인 규칙 기반) ---------- */
 const CK_HG='가나다라마바사아자차카타파하';
