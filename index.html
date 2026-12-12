@@ -48,6 +48,7 @@ html{scroll-padding-top:calc(var(--hdr,120px) + 12px)}
     <button class="tab" role="tab" data-tab="gian" aria-selected="true">기안문</button>
     <button class="tab" role="tab" data-tab="pum" aria-selected="false">지출품의</button>
     <button class="tab" role="tab" data-tab="box" aria-selected="false">보관함</button>
+    <button class="tab" role="tab" data-tab="calc" aria-selected="false">계산기</button>
     <button class="tab" role="tab" data-tab="help" aria-selected="false">작성법</button>
   </nav>
 </header>
@@ -162,7 +163,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
       <h3>구입 내역 <span class="hint">금액 자동 계산</span></h3>
       <label class="f"><span>구입처 <small>구입처가 여러 곳이면 품목마다 구입처 칸에 따로 입력</small></span><input data-k="pum.vendor" placeholder="11번가(온라인 카드결제)"></label>
       <div class="list" data-list="pum.items"></div>
-      <div class="quick"><button class="btn sm" data-add="pum.items">+ 품목 추가</button></div>
+      <div class="quick"><button class="btn sm" data-add="pum.items">+ 품목 추가</button><button class="btn sm" id="pumImport">계산기에서 가져오기</button></div>
       <label class="f" style="margin-top:10px"><span>용도</span><input data-k="pum.use" placeholder="정보부 공문 출력 및 기기 관리"></label>
     </div>
 
@@ -278,6 +279,11 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
 #helpPage{max-width:1200px}
 .boxg{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
 .boxg h3{margin:0 0 6px}
+.bkg{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.bkg h4{margin:0 0 8px;font-size:14px}
+.bkg h4 small{font-weight:600;color:var(--acc);margin-left:4px}
+.bkb{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.bkb .btn{width:100%;min-height:42px;display:flex;align-items:center;justify-content:center;text-align:center;margin:0;cursor:pointer}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 @media(max-width:800px){.boxg{grid-template-columns:minmax(0,1fr)}}
 .cardi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:6px}
@@ -335,18 +341,82 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
   <div><h3>보관함 <span class="hint" id="boxCount" style="font-weight:400;font-size:13px;color:var(--mut)"></span></h3><div class="cards" id="cards"></div></div>
   <div class="panel">
     <h3 style="margin:0 0 6px">백업</h3>
-    <p class="note" style="margin:0">이 기기 브라우저에만 저장됩니다. 다른 기기로 옮기려면 백업을 복사해 붙여넣으세요.</p>
-    <div class="bar" style="margin-top:10px">
-      <button class="btn sm" id="bkCopy">백업 복사</button>
-      <button class="btn sm" id="bkFile">백업 파일 내려받기</button>
-      <label class="btn sm" style="display:inline-flex;align-items:center">백업 파일 불러오기<input type="file" id="bkLoad" accept=".json,application/json" hidden></label>
-      <button class="btn sm" id="bkPaste">백업 붙여넣기</button>
+    <p class="note" style="margin:0">보관함은 이 기기 브라우저에만 저장됩니다. 다른 기기로 옮기거나 따로 보관하려면 백업하세요.</p>
+    <div class="bkg">
+      <h4>파일로 백업</h4>
+      <div class="bkb">
+        <button class="btn sm" id="bkFile">파일로 내려받기</button>
+        <label class="btn sm" for="bkLoad">파일 불러오기</label><input type="file" id="bkLoad" accept=".json,application/json" hidden>
+      </div>
     </div>
-    <textarea id="bkArea" rows="4" hidden placeholder="백업 내용을 붙여넣고 ‘불러오기’를 누르세요" style="margin-top:8px"></textarea>
-    <button class="btn sm" id="bkApply" hidden style="margin-top:6px">불러오기</button>
   </div>
 </section>
 
+<style>
+.calcg{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.csum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.csum>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:4px}
+.csum span{font-size:13px;color:var(--mut);font-weight:600}
+.csum b{font-size:clamp(20px,2.2vw,28px);line-height:1.1;white-space:nowrap}
+.csum input{font-size:22px;font-weight:700;min-height:44px;text-align:right}
+.csum .over b{color:#d4380d}.csum .ok b{color:#1a7f37}
+.clist{display:grid;grid-template-columns:minmax(0,1.2fr) auto minmax(0,1.3fr) auto;gap:8px 12px;align-items:end;padding:12px 14px}
+.cbtns{display:flex;gap:6px}
+.cbtns .btn{min-height:42px;white-space:nowrap}
+.cstate{grid-column:1/-1;color:var(--mut);font-size:12.5px}
+.cstate b{color:var(--acc)}
+@media(max-width:800px){.clist{grid-template-columns:minmax(0,1fr) auto}}
+.cbarw{height:10px;background:var(--sky2);border-radius:99px;overflow:hidden}
+.cbar{height:100%;background:var(--sky);width:0;transition:width .2s}
+.cbar.over{background:#d4380d}
+.ctab{width:100%;border-collapse:collapse;min-width:1080px;font-size:14px}
+.ctab th{background:var(--sky2);text-align:left;padding:8px 6px;font-size:13px;white-space:nowrap;border-bottom:1px solid var(--line)}
+.ctab td{padding:4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.ctab input[type=text],.ctab input[type=number],.ctab input:not([type]){min-height:38px;font-size:15px;padding:5px 7px}
+.ctab input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+.ctab td.n,.ctab th.n{text-align:right}
+.ctab td.amt{font-weight:700;white-space:nowrap;min-width:96px}
+.ctab tr.off td{opacity:.55}
+.ctab tr.off td:first-child,.ctab tr.off td:last-child{opacity:1}
+.ctab tfoot td{font-weight:700;background:var(--sky2);padding:8px 6px}
+.clink{display:flex;gap:4px;align-items:center}
+.clink a{flex:none;font-size:13px;font-weight:700;color:#0b6fa8;padding:4px 6px;border:1px solid var(--line);border-radius:6px;text-decoration:none;white-space:nowrap}
+@media(max-width:800px){.csum{grid-template-columns:1fr 1fr}}
+</style>
+<section class="page" id="calcPage" hidden>
+  <div class="calcg">
+    <div class="clist panel">
+      <label class="f" style="margin:0"><span>목록 이름</span><input id="cName" placeholder="예: 2026 정보부 소모품 구입"></label>
+      <div class="cbtns"><button class="btn sm pri" id="cSave">이 목록 저장</button><button class="btn sm" id="cNew">새 목록</button></div>
+      <label class="f" style="margin:0"><span>저장한 목록</span><select id="cPick"></select></label>
+      <div class="cbtns"><button class="btn sm" id="cLoad">불러오기</button><button class="btn sm" id="cDelSaved">삭제</button></div>
+      <small id="cState" class="cstate"></small>
+    </div>
+    <div class="csum">
+      <div><span>예산(원)</span><input type="number" min="0" step="1000" id="cBudget" placeholder="500000" inputmode="numeric"><small id="cBudN" style="color:var(--mut)"></small></div>
+      <div><span>선택한 물품 합계</span><b id="cSel">0원</b><small id="cSelN" style="color:var(--mut)"></small></div>
+      <div id="cLeftBox"><span>남은 예산</span><b id="cLeft">0원</b><small id="cLeftNote" style="color:var(--mut)"></small></div>
+      <div><span>목록 전체 합계</span><b id="cAll">0원</b><small id="cAllN" style="color:var(--mut)"></small></div>
+    </div>
+    <div class="cbarw" title="예산 대비 선택 합계"><div class="cbar" id="cBar"></div></div>
+    <div class="panel" style="padding:12px">
+      <div class="bar" style="margin-bottom:10px">
+        <button class="btn sm pri" id="cAdd">+ 물품 추가</button>
+        <button class="btn sm" id="cAllOn">전체 선택</button>
+        <button class="btn sm" id="cAllOff">전체 해제</button>
+        <button class="btn sm acc" id="cSend">선택 물품을 지출품의로 보내기</button>
+        <button class="btn sm" id="cClear">목록 비우기</button>
+      </div>
+      <div class="scroll"><table class="ctab">
+        <thead><tr><th style="width:36px"><input type="checkbox" id="cChkAll" title="전체 선택"></th><th>내용</th><th>규격</th><th style="width:70px">단위</th><th class="n" style="width:80px">수량</th><th class="n" style="width:120px">예상단가</th><th class="n" style="width:100px">배송료</th><th class="n">금액</th><th>비고(구입처 링크)</th><th style="width:40px"></th></tr></thead>
+        <tbody id="cBody"></tbody>
+        <tfoot><tr><td colspan="7">선택 합계 <small id="cFootN" style="font-weight:400;color:var(--mut)"></small></td><td class="n" id="cFoot">0원</td><td colspan="2"></td></tr></tfoot>
+      </table></div>
+      <p class="note">금액 = 수량 × 예상단가 + 배송료. 체크한 물품만 합계에 들어가고, 지출품의로 보낼 수 있습니다. 배송료는 지출품의에서 ‘배송료’ 한 줄로 합쳐 넣습니다.</p>
+    </div>
+  </div>
+</section>
 <section class="page help" id="helpPage" hidden>
   <div class="panel">
   <h2 style="margin-top:0">에듀파인 본문 서식</h2>
@@ -668,7 +738,7 @@ function showTab(t){
   S.tab=t;save();
   $$('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
   $('#editor').hidden=!(t==='gian'||t==='pum');$('#formGian').hidden=t!=='gian';$('#formPum').hidden=t!=='pum';
-  $('#boxPage').hidden=t!=='box';$('#helpPage').hidden=t!=='help';$('#checkPage').hidden=t!=='check';
+  $('#boxPage').hidden=t!=='box';$('#helpPage').hidden=t!=='help';$('#checkPage').hidden=t!=='check';$('#calcPage').hidden=t!=='calc';if(t==='calc')cDraw();
   if(t==='check')runCheck();
   if(t==='box')drawBox();
   if(t==='gian'||t==='pum')render();
@@ -1060,6 +1130,92 @@ $('#ckCopy').onclick=async()=>{if(!ckText.trim())return toast('먼저 기안문�
 $('#ckApply').onclick=()=>{if(!ckIss.some(x=>!x.skip&&x.fix!=null))return toast('바꿀 곳이 없어요');$('#ckIn').value=ckFixed();$('#ckIn').dispatchEvent(new Event('input'));toast('고친 글로 바꿨어요. 다시 점검합니다')};
 try{$('#ckIn').value=(S.check&&S.check.text)||''}catch(e){}
 
+/* ---------- 계산기: 예산에 맞춘 구입 물품 목록 ---------- */
+const cRow=()=>({on:true,name:'',spec:'',unit:'개',qty:1,price:0,ship:0,note:''});
+if(!S.calc||!Array.isArray(S.calc.rows))S.calc={budget:0,rows:[cRow()]};
+const cAmt=r=>(+r.qty||0)*(+r.price||0)+(+r.ship||0);
+const isUrl=t=>/^https?:\/\/\S+$/i.test(String(t||'').trim());
+function cDraw(){
+  const rows=S.calc.rows;
+  $('#cBody').innerHTML=rows.map((r,i)=>`<tr class="${r.on?'':'off'}" data-i="${i}">
+    <td><input type="checkbox" data-cf="on" ${r.on?'checked':''} aria-label="선택"></td>
+    <td><input data-cf="name" value="${esc(r.name)}" placeholder="A4 복사용지"></td>
+    <td><input data-cf="spec" value="${esc(r.spec)}" placeholder="80g 2500매"></td>
+    <td><input data-cf="unit" value="${esc(r.unit)}" placeholder="개"></td>
+    <td><input type="number" min="0" data-cf="qty" value="${esc(r.qty)}" inputmode="numeric" style="text-align:right"></td>
+    <td><input type="number" min="0" step="100" data-cf="price" value="${esc(r.price||'')}" placeholder="0" inputmode="numeric" style="text-align:right"></td>
+    <td><input type="number" min="0" step="100" data-cf="ship" value="${esc(r.ship||'')}" placeholder="0" inputmode="numeric" style="text-align:right"></td>
+    <td class="n amt">${won(cAmt(r))}원</td>
+    <td><div class="clink"><input data-cf="note" value="${esc(r.note)}" placeholder="https:// 또는 메모">${isUrl(r.note)?`<a href="${esc(r.note.trim())}" target="_blank" rel="noopener">열기</a>`:''}</div></td>
+    <td><button class="btn x" data-cdel="${i}" title="삭제" aria-label="삭제">×</button></td></tr>`).join('')||`<tr><td colspan="10" class="empty" style="padding:14px">물품이 없습니다. ‘+ 물품 추가’를 누르세요.</td></tr>`;
+  cSum();
+}
+function cSum(){
+  const rows=S.calc.rows,sel=rows.filter(r=>r.on),st=sel.reduce((a,r)=>a+cAmt(r),0),all=rows.reduce((a,r)=>a+cAmt(r),0),b=+S.calc.budget||0,left=b-st;
+  $('#cBudN').textContent=b?`${won(b)}원 (금${hanMoney(b)}원)`:'예산을 입력하면 남은 금액을 계산합니다';
+  $('#cSel').textContent=won(st)+'원';$('#cSelN').textContent=`${sel.length}개 품목`;$('#cAll').textContent=won(all)+'원';$('#cAllN').textContent=`${rows.length}개 품목`;
+  $('#cFoot').textContent=won(st)+'원';$('#cFootN').textContent=`(${sel.length}개)`;
+  const box=$('#cLeftBox');box.classList.toggle('over',b>0&&left<0);box.classList.toggle('ok',b>0&&left>=0);
+  $('#cLeft').textContent=b?(left<0?'-':'')+won(Math.abs(left))+'원':'예산 미입력';
+  $('#cLeftNote').textContent=b?(left<0?`예산을 ${won(-left)}원 넘었습니다`:`예산의 ${Math.round(st/b*100)}% 사용`):'';
+  const bar=$('#cBar');bar.style.width=(b?Math.min(100,st/b*100):0)+'%';bar.classList.toggle('over',b>0&&left<0);
+  $('#cChkAll').checked=rows.length>0&&rows.every(r=>r.on);$('#cChkAll').indeterminate=rows.some(r=>r.on)&&!rows.every(r=>r.on);
+}
+$('#cBudget').value=S.calc.budget||'';
+$('#cBudget').addEventListener('input',e=>{S.calc.budget=Number(e.target.value)||0;cDirty();cSum()});
+$('#cBody').addEventListener('input',e=>{const el=e.target,tr=el.closest('tr[data-i]');if(!tr||!el.dataset.cf)return;const r=S.calc.rows[+tr.dataset.i],f=el.dataset.cf;
+  r[f]=f==='on'?el.checked:['qty','price','ship'].includes(f)?(Number(el.value)||0):el.value;cDirty();
+  tr.querySelector('.amt').textContent=won(cAmt(r))+'원';tr.classList.toggle('off',!r.on);
+  if(f==='note'){const box=tr.querySelector('.clink'),a=box.querySelector('a');if(isUrl(r.note)){if(a)a.href=r.note.trim();else box.insertAdjacentHTML('beforeend',`<a href="${esc(r.note.trim())}" target="_blank" rel="noopener">열기</a>`)}else if(a)a.remove()}
+  cSum()});
+$('#cBody').addEventListener('change',e=>{if(e.target.dataset.cf==='on')e.target.dispatchEvent(new Event('input',{bubbles:true}))});
+$('#cBody').addEventListener('click',e=>{const b=e.target.closest('[data-cdel]');if(!b)return;S.calc.rows.splice(+b.dataset.cdel,1);cDirty();cDraw()});
+$('#cAdd').onclick=()=>{S.calc.rows.push(cRow());cDirty();cDraw();const ins=$$('#cBody tr:last-child input[data-cf=name]');ins[0]&&ins[0].focus()};
+const cSetAll=v=>{S.calc.rows.forEach(r=>r.on=v);cDirty();cDraw()};
+$('#cAllOn').onclick=()=>cSetAll(true);$('#cAllOff').onclick=()=>cSetAll(false);
+$('#cChkAll').addEventListener('change',e=>cSetAll(e.target.checked));
+let cClrArm=0;$('#cClear').onclick=e=>{if(Date.now()-cClrArm>3000){cClrArm=Date.now();e.target.textContent='한 번 더 누르면 비움';setTimeout(()=>e.target.textContent='목록 비우기',3000);return}
+  S.calc.rows=[cRow()];cDirty();cDraw();e.target.textContent='목록 비우기';toast('목록을 비웠어요')};
+// 여러 예산 목록 저장·불러오기 (이 기기 브라우저에 저장, 백업 파일에도 포함)
+const CKEY='gongmun-helper-calc-v1';
+const loadCalcs=()=>{try{return JSON.parse(localStorage.getItem(CKEY))||[]}catch(e){return[]}};
+const saveCalcs=a=>{try{localStorage.setItem(CKEY,JSON.stringify(a));return true}catch(e){return false}};
+function cDirty(){S.calc.dirty=true;save();cState()}
+function cState(){const nm=(S.calc.name||'').trim();
+  $('#cState').innerHTML=nm?`지금 목록: <b>${esc(nm)}</b>${S.calc.dirty?' · 저장하지 않은 변경 있음':' · 저장됨'}`:(S.calc.dirty?'<b>이름 없는 목록</b> · 저장하려면 목록 이름을 넣고 ‘이 목록 저장’을 누르세요':'목록 이름을 넣고 저장해 두면, 예산별 구입 목록을 여러 개 만들어 두고 불러올 수 있습니다')}
+function cPickDraw(sel){const a=loadCalcs();
+  $('#cPick').innerHTML=a.length?a.map(x=>{const d=new Date(x.at);return `<option value="${esc(x.id)}">${esc(x.name)} · 예산 ${won(x.budget||0)}원 · ${x.rows.length}개 · ${d.getMonth()+1}/${d.getDate()}</option>`}).join(''):'<option value="">저장한 목록이 없습니다</option>';
+  if(sel)$('#cPick').value=sel;else if(S.calc.id&&a.some(x=>x.id===S.calc.id))$('#cPick').value=S.calc.id}
+$('#cName').value=S.calc.name||'';
+$('#cName').addEventListener('input',e=>{S.calc.name=e.target.value;cDirty()});
+$('#cSave').onclick=()=>{const nm=(S.calc.name||'').trim();if(!nm){$('#cName').focus();return toast('목록 이름을 먼저 넣으세요')}
+  const a=loadCalcs();let i=a.findIndex(x=>x.name===nm);const id=i>=0?a[i].id:(S.calc.id&&a.find(x=>x.id===S.calc.id&&x.name===nm)?S.calc.id:Date.now().toString(36));
+  const item={id,name:nm,budget:+S.calc.budget||0,rows:JSON.parse(JSON.stringify(S.calc.rows)),at:Date.now()};
+  if(i>=0)a[i]=item;else a.unshift(item);
+  if(!saveCalcs(a))return toast('저장하지 못했어요');S.calc.id=id;S.calc.dirty=false;save();cPickDraw(id);cState();toast(i>=0?`‘${nm}’ 목록을 덮어써 저장했어요`:`‘${nm}’ 목록을 저장했어요`)};
+// 저장하지 않은 변경이 있으면 한 번 더 눌러야 진행
+const armed={};const guard=(btn,key,label,fn)=>{if(S.calc.dirty&&S.calc.rows.some(r=>String(r.name).trim())&&!(armed[key]&&Date.now()-armed[key]<3000)){armed[key]=Date.now();btn.textContent='저장 안 됨 · 한 번 더';setTimeout(()=>btn.textContent=label,3000);toast('저장하지 않은 변경이 있어요. 한 번 더 누르면 진행합니다');return}armed[key]=0;btn.textContent=label;fn()};
+$('#cNew').onclick=e=>guard(e.target,'new','새 목록',()=>{S.calc={name:'',budget:0,rows:[cRow()],id:null,dirty:false};save();$('#cName').value='';$('#cBudget').value='';cDraw();cPickDraw();cState();$('#cName').focus();toast('새 목록을 시작해요')});
+$('#cLoad').onclick=e=>{const id=$('#cPick').value,x=loadCalcs().find(y=>y.id===id);if(!x)return toast('불러올 목록을 고르세요');
+  guard(e.target,'load','불러오기',()=>{S.calc={name:x.name,budget:x.budget||0,rows:JSON.parse(JSON.stringify(x.rows)),id:x.id,dirty:false};save();$('#cName').value=x.name;$('#cBudget').value=x.budget||'';cDraw();cState();toast(`‘${x.name}’ 목록을 불러왔어요`)})};
+let cDelArm=0;$('#cDelSaved').onclick=e=>{const id=$('#cPick').value,a=loadCalcs(),x=a.find(y=>y.id===id);if(!x)return toast('삭제할 목록을 고르세요');
+  if(Date.now()-cDelArm>3000){cDelArm=Date.now();e.target.textContent='한 번 더 누르면 삭제';setTimeout(()=>e.target.textContent='삭제',3000);return}
+  saveCalcs(a.filter(y=>y.id!==id));if(S.calc.id===id){S.calc.id=null;S.calc.dirty=true;save()}cPickDraw();cState();e.target.textContent='삭제';toast(`‘${x.name}’ 목록을 삭제했어요`)};
+cPickDraw();cState();
+// 계산기 → 지출품의 품목
+function calcToItems(){
+  const sel=S.calc.rows.filter(r=>r.on&&String(r.name).trim());
+  const items=sel.map(r=>({name:String(r.name).trim(),spec:String(r.spec||'').trim(),qty:+r.qty||0,unit:String(r.unit||'').trim(),price:+r.price||0,vendor:''}));
+  const ship=sel.reduce((a,r)=>a+(+r.ship||0),0);if(ship>0)items.push({name:'배송료',spec:'',qty:1,unit:'식',price:ship,vendor:''});
+  return items}
+function importCalc(){const items=calcToItems();if(!items.length){toast('계산기에서 체크한 물품이 없어요');return false}
+  S.pum.kind='goods';S.pum.items=items;save();fill();render();toast(`계산기에서 ${items.length}개 품목을 가져왔어요`);return true}
+$('#cSend').onclick=()=>{if(importCalc())showTab('pum')};
+let impArm=0;
+$('#pumImport').onclick=e=>{const has=S.pum.items.some(x=>String(x.name||'').trim());
+  if(has&&Date.now()-impArm>3000){impArm=Date.now();e.target.textContent='한 번 더 누르면 지금 품목을 바꿈';setTimeout(()=>e.target.textContent='계산기에서 가져오기',3000);return}
+  e.target.textContent='계산기에서 가져오기';importCalc()};
+
 /* ---------- 보관함 ---------- */
 const loadBox=()=>{try{return JSON.parse(localStorage.getItem(BOXKEY))||[]}catch(e){return[]}};
 const saveBox=b=>{try{localStorage.setItem(BOXKEY,JSON.stringify(b));return true}catch(e){return false}};
@@ -1088,14 +1244,13 @@ $('#cards').addEventListener('click',e=>{const b=e.target.closest('button');if(!
   if(b.dataset.dup){S[x.mode].title='';if(x.mode==='gian'){S.gian.rels=[]}}
   save();fill();showTab(x.mode);toast(b.dataset.dup?'복제했어요. 제목과 관련 문서를 새로 넣으세요':'불러왔어요');
 });
-const bkJSON=()=>JSON.stringify({app:'gongmun-helper',v:1,box:loadBox()},null,1);
+const bkJSON=()=>JSON.stringify({app:'gongmun-helper',v:2,box:loadBox(),calcs:loadCalcs()},null,1);
 const importBk=(t)=>{try{const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.box;if(!Array.isArray(arr))throw 0;
-  const cur=loadBox(),ids=new Set(cur.map(x=>x.id));const add=arr.filter(x=>x&&x.id&&x.data&&!ids.has(x.id));saveBox([...add,...cur]);drawBox();toast(`${add.length}건을 불러왔어요`)}catch(e){toast('백업 형식이 아니에요')}};
-$('#bkCopy').onclick=async()=>toast(await copyText(bkJSON())?'백업을 복사했어요. 메모장 등에 보관하세요':'복사하지 못했어요');
+  const cur=loadBox(),ids=new Set(cur.map(x=>x.id));const add=arr.filter(x=>x&&x.id&&x.data&&!ids.has(x.id));saveBox([...add,...cur]);drawBox();
+  let nc=0;if(Array.isArray(o.calcs)){const cc=loadCalcs(),cid=new Set(cc.map(x=>x.id));const ca=o.calcs.filter(x=>x&&x.id&&Array.isArray(x.rows)&&!cid.has(x.id));nc=ca.length;saveCalcs([...ca,...cc]);cPickDraw()}
+  toast(`문서 ${add.length}건${nc?`, 계산기 목록 ${nc}개`:''}를 불러왔어요`)}catch(e){toast('백업 형식이 아니에요')}};
 $('#bkFile').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bkJSON()],{type:'application/json'}));const d=new Date();a.download=`공문서도우미_백업_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.json`;document.body.appendChild(a);a.click();a.remove();toast('백업 파일을 내려받아요')}catch(e){toast('이 화면에서는 내려받기가 막혀 있어요. ‘백업 복사’를 쓰세요')}};
 $('#bkLoad').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(importBk);e.target.value=''};
-$('#bkPaste').onclick=()=>{$('#bkArea').hidden=false;$('#bkApply').hidden=false;$('#bkArea').focus()};
-$('#bkApply').onclick=()=>{importBk($('#bkArea').value);$('#bkArea').value=''};
 
 /* ---------- 기타 ---------- */
 let resetArm=0;
@@ -1105,7 +1260,7 @@ $('#resetBtn').onclick=e=>{const mode=S.tab==='pum'?'pum':'gian';
 $('#printBtn').onclick=()=>{try{window.print()}catch(e){toast('이 화면에서는 인쇄가 막혀 있어요')}};
 
 fill();
-const h=(location.hash||'').slice(1);showTab(['check','gian','pum','box','help'].includes(h)?h:(S.tab||'gian'));
+const h=(location.hash||'').slice(1);showTab(['check','gian','pum','box','calc','help'].includes(h)?h:(S.tab||'gian'));
 
 /* 오프라인 설치(PWA): 직접 호스팅한 https 주소에서만 등록 */
 try{if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window.self&&!/claude\.ai|claudeusercontent/.test(location.host)){navigator.serviceWorker.register('sw.js').catch(()=>{})}}catch(e){}
