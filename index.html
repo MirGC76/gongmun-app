@@ -305,10 +305,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
 #ckIn{min-height:max(420px,calc(100vh - 330px));font-size:15px;line-height:1.55;white-space:pre;overflow-x:auto}
 .ckleg{display:flex;flex-wrap:wrap;gap:6px;font-size:13px;margin:8px 0}
 .cat{display:inline-block;border-radius:5px;padding:0 7px;font-size:12px;font-weight:700;color:#10223a;white-space:nowrap}
-.c-f{background:#ffe86b}.c-t{background:#b6f0c4}.c-s{background:#ffc4cf}
+.c-f{background:#ffe86b}.c-t{background:#b6f0c4}.c-s{background:#ffc4cf}.c-w{background:#d9ccff}
 .ckpaper{background:#fff;color:#000;border:1px solid var(--line);border-radius:8px;padding:16px 18px;font-family:"굴림체",GulimChe,"Noto Sans Mono CJK KR",monospace;font-size:11.5pt;line-height:1.6;white-space:pre-wrap;word-break:break-all;max-height:max(420px,calc(100vh - 420px));overflow:auto;color-scheme:light}
 .ckpaper mark{color:inherit;border-radius:2px;padding:0 1px;cursor:pointer}
-.ckpaper mark.mk-f{background:#ffe86b}.ckpaper mark.mk-t{background:#b6f0c4}.ckpaper mark.mk-s{background:#ffc4cf}
+.ckpaper mark.mk-w{background:#d9ccff}.ckpaper mark.mk-f{background:#ffe86b}.ckpaper mark.mk-t{background:#b6f0c4}.ckpaper mark.mk-s{background:#ffc4cf}
 .ckpaper mark.ins{background:none;color:#d4380d;font-weight:700;border:1px dashed #d4380d}
 .ckpaper mark.on{outline:2px solid #ff7a1a}
 .cksum{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;font-weight:400}
@@ -326,7 +326,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
     <div class="panel">
       <h3>기안문 붙여넣기 <span style="display:flex;gap:6px"><button class="btn sm" id="ckSample">예시 넣기</button><button class="btn sm" id="ckClear">비우기</button></span></h3>
       <textarea id="ckIn" class="mono" spellcheck="false" placeholder="작성한 기안문 본문을 붙여넣으세요.&#10;입력하는 즉시 오른쪽에 점검 결과가 나옵니다."></textarea>
-      <div class="ckleg"><span class="cat c-f">양식</span>항목 기호·들여쓰기·날짜·시간·금액·붙임·끝 <span class="cat c-t">용어</span>바꿔 쓸 공문서 용어 <span class="cat c-s">맞춤법</span>맞춤법·띄어쓰기</div>
+      <div class="ckleg"><span class="cat c-f">양식</span>항목 기호·들여쓰기·날짜·시간·금액·붙임·끝 <span class="cat c-t">용어</span>바꿔 쓸 공문서 용어 <span class="cat c-s">맞춤법</span>맞춤법·띄어쓰기 <span class="cat c-w">날짜 확인</span>오늘보다 지난 날짜(관련 문서 제외)</div>
       <p class="note">맞춤법은 인터넷 없이 동작하도록 공문서에서 자주 틀리는 표현을 중심으로 점검합니다. 모든 오류를 찾아 주지는 않으니 중요한 문서는 맞춤법 검사기로 한 번 더 확인하세요.</p>
     </div>
     <div class="panel">
@@ -892,6 +892,7 @@ const CK_SPELL=[['되요','돼요'],['되서','돼서'],['됬','됐'],['할께',
   ['(사용|이용|발생|구입|도착|출발|접수|작성|확인|변경|위반|미제출|결석|지각|조퇴|외출|출장|이동|부재|응시|채점|배부|요청|문의)시(?=[\\s,.)]|$)','$1 시','~시'],['(\\d+) 학년도','$1학년도','2027 학년도']];
 function checkDoc(text){
   const iss=[],add=(s,e,c,msg,fix,ds,de)=>iss.push({s,e,c,msg,fix,ds:ds??s,de:de??e});
+  const relZones=[]; // 관련 문서 줄(날짜 확인에서 제외)
   const lines=text.split('\n');let off=0;const L=[];
   for(const ln of lines){L.push({t:ln,o:off});off+=ln.length+1}
   // 1) 항목 기호 순서·띄어쓰기·들여쓰기
@@ -982,6 +983,7 @@ function checkDoc(text){
      // 관련 아래 하위 줄(가. 나. 또는 기호 없이 들여쓴 줄)
      const kids=[];for(let k=ri+1;k<L.length;k++){const t=L[k].t;if(!t.trim())break;const sp=t.match(/^ */)[0].length;
        const mk=ckMarker(t.trim());if(sp<=ind.length&&!(mk&&mk.lv===2))break;if(mk&&mk.lv===1)break;kids.push({l:L[k],mk,body:t.trim().slice(mk?mk.raw.length:0)})}
+     relZones.push([l.o,(kids.length?kids[kids.length-1].l.o+kids[kids.length-1].l.t.length:l.o+l.t.length)]);
      const sub=(k)=>ind+'  '+LBL[2](k+1)+' ';
      // 나누거나 합칠 때 날짜(2026. 3. 2.)와 ‘번호(날짜)’ 붙여쓰기도 함께 바로잡음
      const norm=r=>r.replace(/-\s*(\d+)\s+\(/,'-$1(').replace(/(\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*[.일]?/g,(x,y,mo,d)=>`${+y}. ${+mo}. ${+d}.`);
@@ -1023,12 +1025,23 @@ function checkDoc(text){
      });
    }}
   // 3) 날짜·요일
-  let m;const reD=/(\d{4})\s*(년|[.\-/])\s*(\d{1,2})\s*(월|[.\-/])\s*(\d{1,2})\s*(일|\.(?!\d))?/g;
+  let m;const reD=/(\d{4})[ \t]*(년|[.\-/])[ \t]*(\d{1,2})[ \t]*(월|[.\-/])[ \t]*(\d{1,2})([ \t]*일|\.(?!\d))?/g;
   while(m=reD.exec(text)){const y=+m[1],mo=+m[3],d=+m[5],dt=new Date(y,mo-1,d);if(dt.getMonth()!==mo-1||mo<1||d<1)continue;
     const want=`${y}. ${mo}. ${d}.`,got=m[0];
     if(got!==want)add(m.index,m.index+got.length,'f',`날짜는 연·월·일 대신 마침표를 찍고, 앞자리 0 없이 ‘${want}’처럼 씁니다.`,want);
-    const w=text.slice(m.index+got.length).match(/^\s*\(([월화수목금토일])\)/);
+    const w=text.slice(m.index+got.length).match(/^[ \t]*\(([월화수목금토일])\)/);
     if(w&&w[1]!==WD[dt.getDay()]){const ws=m.index+got.length+w[0].indexOf('(');add(ws,ws+3,'f',`요일이 틀렸습니다. ${want}은 ${WD[dt.getDay()]}요일입니다.`,`(${WD[dt.getDay()]})`)}}
+  // 3-1) 지난 날짜 확인: 관련 문서·문서번호 날짜는 제외. 기간(∼)은 끝 날짜가 지났을 때만
+  {const t0=new Date(),today=new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()),tStr=`${today.getFullYear()}. ${today.getMonth()+1}. ${today.getDate()}.`;
+   const reP=/(\d{4})[ \t]*(?:년|[.\-/])[ \t]*(\d{1,2})[ \t]*(?:월|[.\-/])[ \t]*(\d{1,2})(?:[ \t]*일|\.(?!\d))?(?:[ \t]*\([ \t]*[월화수목금토일][ \t]*\))?/g;let p;const ds=[];
+   while(p=reP.exec(text)){const dt=new Date(+p[1],+p[2]-1,+p[3]);if(dt.getMonth()!==+p[2]-1)continue;ds.push({s:p.index,e:p.index+p[0].length,dt})}
+   ds.forEach((x,k)=>{
+     if(relZones.some(([a,b])=>x.s>=a&&x.s<b))return;
+     if(/-\s*\d+\s*\(\s*$/.test(text.slice(Math.max(0,x.s-20),x.s)))return; // 문서번호(날짜)
+     const nx=ds[k+1];if(nx&&/^\s*[∼~～\-]\s*$/.test(text.slice(x.e,nx.s))&&nx.dt>=today)return; // 진행 중인 기간의 시작일
+     if(x.dt<today){const days=Math.round((today-x.dt)/864e5);
+       add(x.s,x.e,'w',`오늘(${tStr})보다 ${days}일 지난 날짜입니다. 일정·기한이 맞는지 확인하세요.`,null)}});
+  }
   // 4) 시간
   const reAP=/(오전|오후)\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/g;
   while(m=reAP.exec(text)){let h=+m[2];if(h>12)continue;if(m[1]==='오후'&&h<12)h+=12;if(m[1]==='오전'&&h===12)h=0;
@@ -1088,7 +1101,7 @@ function checkDoc(text){
   for(let k=iss.length-1;k>=0;k--)if(iss[k].drop)iss.splice(k,1);
   iss.sort((a,b)=>a.s-b.s||b.e-a.e);
   // 겹치는 지적은 앞의 것만 표시·적용
-  let end=-1;for(const x of iss){x.skip=x.s<end;if(!x.skip)end=Math.max(end,x.e)}
+  let end=-1;for(const x of iss){if(x.fix==null){x.skip=false;continue}x.skip=x.s<end;if(!x.skip)end=Math.max(end,x.e)}
   return iss;
 }
 let ckIss=[],ckText='';
@@ -1103,9 +1116,9 @@ function runCheck(){
   for(const x of dsorted){if(x.ds<p||x.de<=x.ds){x.nomark=true;continue}x.nomark=false;const i=ckIss.indexOf(x);
     h+=esc(ckText.slice(p,x.ds))+`<mark class="mk-${x.c}" id="ck${i}" data-i="${i}" title="${esc(x.msg)}">${esc(ckText.slice(x.ds,x.de))}</mark>`;p=x.de}
   h+=esc(ckText.slice(p));out.innerHTML=h;
-  const n={f:0,t:0,s:0};vis.forEach(x=>n[x.c]++);
-  $('#ckSum').innerHTML=vis.length?`<span class="cat c-f">양식 ${n.f}</span><span class="cat c-t">용어 ${n.t}</span><span class="cat c-s">맞춤법 ${n.s}</span>`:'<span style="color:#1a7f37;font-weight:700">고칠 곳을 찾지 못했습니다</span>';
-  const lineOf=s=>ckText.slice(0,s).split('\n').length;const CN={f:'양식',t:'용어',s:'맞춤법'};
+  const n={f:0,t:0,s:0,w:0};vis.forEach(x=>n[x.c]++);
+  $('#ckSum').innerHTML=vis.length?`<span class="cat c-f">양식 ${n.f}</span><span class="cat c-t">용어 ${n.t}</span><span class="cat c-s">맞춤법 ${n.s}</span>${n.w?`<span class="cat c-w">날짜 확인 ${n.w}</span>`:''}`:'<span style="color:#1a7f37;font-weight:700">고칠 곳을 찾지 못했습니다</span>';
+  const lineOf=s=>ckText.slice(0,s).split('\n').length;const CN={f:'양식',t:'용어',s:'맞춤법',w:'날짜 확인'};
   // 목록: 표시 범위 글자 → 그 안에 고침을 반영한 모습
   const show=t=>esc(t).replace(/ /g,'␣').replace(/\n/g,'↵');
   list.innerHTML=vis.length?[...vis].sort((a,b)=>a.ds-b.ds).map(x=>{const i=ckIss.indexOf(x),a=Math.min(x.ds,x.s),b=Math.max(x.de,x.e),org=ckText.slice(a,b),neu=x.fix==null?null:ckText.slice(a,x.s)+x.fix+ckText.slice(x.e,b);
