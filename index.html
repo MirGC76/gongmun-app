@@ -252,7 +252,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
   .spec td.n{text-align:right;white-space:nowrap}
   .spec th{background:var(--sky2);font-weight:700}
   @media(max-width:900px){.pv{position:static}.sheet{max-height:none}}
-  @media print{.top,.panel,.bar,.msgs,#specBox,.toast{display:none!important}.wrap{display:block;padding:0}.sheet{background:none;padding:0;max-height:none;overflow:visible}.paper{box-shadow:none;max-width:none;padding:0}body{background:#fff}}
+  .paper mark{color:inherit;border-radius:2px;padding:0;cursor:pointer}.paper mark.mk-f{background:#ffe86b}.paper mark.mk-t{background:#b6f0c4}.paper mark.mk-s{background:#ffc4cf}.paper mark.mk-w{background:#d9ccff}.paper mark.on{outline:2px solid #ff7a1a}
+  #pvChk ol{margin:6px 0 0;padding-left:0;list-style:none;display:grid;gap:4px;max-height:220px;overflow:auto}#pvChk li{cursor:pointer;padding:4px 6px;border-radius:6px;border:1px solid var(--line)}#pvChk li:hover{border-color:var(--sky)}#pvChk .hd2{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  @media print{.paper mark{background:none!important;outline:none!important}.top,.panel,.bar,.msgs,#specBox,.toast{display:none!important}.wrap{display:block;padding:0}.sheet{background:none;padding:0;max-height:none;overflow:visible}.paper{box-shadow:none;max-width:none;padding:0}body{background:#fff}}
   </style>
   <section class="pv" id="previewCol">
     <div class="bar">
@@ -269,6 +271,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--sky);outline-off
       <small id="tgtHint"></small>
     </div>
     <div class="sheet"><article class="paper" id="paper"></article></div>
+    <div class="msgs" id="pvChk" hidden></div>
     <div class="msgs" id="msgs" hidden></div>
     <div class="msgs" id="specBox" hidden></div>
   </section>
@@ -689,6 +692,32 @@ function fitEdu(){const P=$('#paper');if(!P.classList.contains('edu')){P.style.r
   const cs=getComputedStyle(P),w=P.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
   P.style.setProperty('--efs',Math.min(16,Math.floor(w/(eduCols()*0.5)*10)/10)+'px')}
 try{new ResizeObserver(()=>fitEdu()).observe(document.querySelector('.sheet'))}catch(e){}
+// 미리보기 본문 + 문서점검 결과 형광펜(복사·인쇄 내용에는 영향 없음)
+function pvBody(){
+  const edu=isEdu();let rows,T='',off=0;
+  if(edu)rows=eduLines().map(t=>({t,pre:t,style:''}));
+  else rows=doc.lines.map(l=>{const h=hang(l),full=lineText(l);return{t:full,pre:full.slice(full.length-(h.lb+h.tx).length),style:`margin-left:${h.ml*0.5}em;text-indent:${-h.hg*0.5}em`}});
+  rows.forEach(r=>{r.o=off;r.po=off+(r.t.length-r.pre.length);T+=r.t+'\n';off+=r.t.length+1});
+  let iss=[];
+  if(S.settings.hl!==false&&T.trim()){try{iss=checkDoc(T.replace(/\n$/,''),{noWidth:!edu}).filter(x=>!x.skip||x.fix==null).filter(x=>x.de>x.ds)}catch(e){iss=[]}}
+  pvIss=iss;
+  const html=rows.map(r=>{const a=r.po,b=r.po+r.pre.length;let h='',p=a;
+    for(const[k,x]of iss.entries()){const ds=Math.max(x.ds,a),de=Math.min(x.de,b);if(de<=ds||ds<p)continue;
+      h+=esc(T.slice(p,ds))+`<mark class="mk-${x.c}" id="pv${k}" data-k="${k}" title="${esc(x.msg.split('\n')[0])}">${esc(T.slice(ds,de))}</mark>`;p=de}
+    h+=esc(T.slice(p,b));return `<p${r.style?` style="${r.style}"`:''}>${h||'&nbsp;'}</p>`}).join('');
+  // 점검 요약
+  const box=$('#pvChk');const n={f:0,t:0,s:0,w:0};iss.forEach(x=>n[x.c]++);const CN={f:'양식',t:'용어',s:'맞춤법',w:'날짜 확인'};
+  const tog=`<label class="chk" style="margin:0;font-size:13px"><input type="checkbox" id="pvHl" ${S.settings.hl!==false?'checked':''}> 오류 형광펜 표시</label>`;
+  if(S.settings.hl===false){box.hidden=false;box.innerHTML=`<div class="hd2"><b style="color:inherit">문서 점검 꺼짐</b>${tog}</div>`}
+  else if(!iss.length){box.hidden=false;box.innerHTML=`<div class="hd2"><b style="color:#1a7f37">문서점검 기준으로 고칠 곳이 없습니다</b>${tog}</div>`}
+  else{box.hidden=false;box.innerHTML=`<div class="hd2"><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="color:inherit">점검 결과</b>${['f','t','s','w'].filter(c=>n[c]).map(c=>`<span class="cat c-${c}">${CN[c]} ${n[c]}</span>`).join('')}</span>${tog}</div>
+    <ol>${iss.map((x,k)=>`<li data-k="${k}"><span class="cat c-${x.c}">${CN[x.c]}</span> ${esc(x.msg.split('\n')[0])}${x.fix!=null?` <span style="color:var(--mut)">→ ${esc(x.fix.replace(/\n/g,' ↵ ')).replace(/ /g,' ')||'(삭제)'}</span>`:''}</li>`).join('')}</ol>
+    <p class="note" style="margin:6px 0 0">입력 칸에서 고치면 바로 다시 점검합니다. 자세한 고침은 문서점검 탭에서 볼 수 있습니다.</p>`}
+  return html}
+let pvIss=[];
+document.addEventListener('click',e=>{const t=e.target.closest('#pvChk li[data-k], #paper mark[data-k]');if(!t)return;const k=t.dataset.k;
+  $$('#paper mark.on').forEach(m=>m.classList.remove('on'));const m=$('#pv'+k);if(m){m.classList.add('on');m.scrollIntoView({block:'center',behavior:'smooth'})}});
+document.addEventListener('change',e=>{if(e.target.id==='pvHl'){S.settings.hl=e.target.checked;save();render()}});
 function render(){
   const isG=S.tab!=='pum';
   doc=build();
@@ -698,8 +727,7 @@ function render(){
     `<div class="hd"><b>수신</b><span>${esc(doc.recv)}</span></div>`+
     `<div class="hd"><b>(경유)</b><span>${esc(doc.via||'')}</span></div>`+
     `<div class="hd"><b>제목</b><span>${esc(doc.title)||'<span style="color:#999">제목을 입력하세요</span>'}</span></div><hr>`+
-    (isEdu()?eduLines().map(t=>`<p>${esc(t)||'&nbsp;'}</p>`).join(''):
-    doc.lines.map(l=>{const h=hang(l);return `<p style="margin-left:${h.ml*0.5}em;text-indent:${-h.hg*0.5}em">${esc(h.lb)}${esc(h.tx)||'&nbsp;'}</p>`}).join(''));
+    pvBody();
   P.classList.toggle('edu',isEdu());fitEdu();
   $('#colsBox').hidden=!isEdu();
   $('#tgtHint').textContent=isEdu()?'공백으로 들여쓰고 한 줄 칸 수에서 미리 줄을 나눕니다. 에듀파인 기안문 한 줄은 82칸입니다. 붙여넣은 뒤 문장을 고치면 줄이 어긋나므로, 앱에서 고친 뒤 다시 복사하세요.':'여백·내어쓰기 서식으로 복사합니다(한글·워드용).';
@@ -890,7 +918,7 @@ const CK_SPELL=[['되요','돼요'],['되서','돼서'],['됬','됐'],['할께',
   ['(할|하는|될|볼|갈|올|있을|없을|필요할|제출할|신청할)때(?![가-힣])','$1 때','~할때'],
   ['제 (\\d+)(?=\\s*(회|차|기|조|항|호|장|절))','제$1','제 1회'],
   ['(사용|이용|발생|구입|도착|출발|접수|작성|확인|변경|위반|미제출|결석|지각|조퇴|외출|출장|이동|부재|응시|채점|배부|요청|문의)시(?=[\\s,.)]|$)','$1 시','~시'],['(\\d+) 학년도','$1학년도','2027 학년도']];
-function checkDoc(text){
+function checkDoc(text,opts={}){
   const iss=[],add=(s,e,c,msg,fix,ds,de)=>iss.push({s,e,c,msg,fix,ds:ds??s,de:de??e});
   const relZones=[]; // 관련 문서 줄(날짜 확인에서 제외)
   const lines=text.split('\n');let off=0;const L=[];
@@ -976,7 +1004,7 @@ function checkDoc(text){
       add(o+m.index+1,o+m.index+1+m[2].length,'s','띄어쓰기를 두 번 했습니다.',' ')}
   }
   // 1-1) 한 줄이 에듀파인 한 줄(82칸)보다 길면: 화면에서 넘어가는 줄은 번호 뒤 첫 글자에 맞춰지지 않음 → 안내와 고침(82칸 줄 나눔)
-  {const N=eduCols();
+  if(!opts.noWidth){const N=eduCols();
    for(const l of L){const t=l.t.replace(/\s+$/,'');if(cols(t)<=N)continue;
      const sp=t.match(/^ */)[0],body=t.slice(sp.length);if(/^붙임/.test(body))continue;
      const mk=ckMarker(body),lb=mk?mk.raw.trim():(/^※/.test(body)?'':''),tx=mk?body.slice(mk.raw.length):body;
